@@ -1,0 +1,37 @@
+# CONTEXT.md — Convert DDS
+
+## 1. Objectif
+Convertisseur graphique PNG <-> DDS pour les textures de livrées MSFS 2020 sous Linux (albd1, albd3, albd7, norm, comp, emis), avec json `.PNG.DDS.json`, mipmaps, traitement par lot et régénération du `layout.json`.
+
+## 2. Utilisateur et façon de travailler
+- Franck (pseudo public **iky_tg**, GitHub **iky-tg**), débutant en code, francophone.
+- Tâches guidées pas à pas, UNE étape à la fois ; pour chaque outil : où le télécharger et comment l'installer sous Linux.
+- Réponses courtes, modifications ciblées (limiter la consommation de crédit).
+- Projets dans /home/franck/Projets.
+
+## 3. Environnement
+Linux Mint 22.3 Cinnamon, Acer Nitro AN515-58, MSFS 2020 via Steam/Proton, GIMP 2.10.36, Python 3.12.3, numpy, Pillow, GTK3 (python3-gi), python3-tk, zenity, Compressonator CLI 4.6.0 (/usr/local/compressonator).
+
+## 4. Découvertes techniques
+- albd1=BC1, albd3=BC3, albd7=BC7 sRGB (DXGI 99), norm=BC5 signé (BC5S, encodeur/décodeur maison), comp=BC1 ou BC7 linéaire (DXGI 98), emis=BC1 ou BC7 sRGB. Mipmaps toujours générées.
+- Compressonator se lance via /bin/bash (erreur Exec format sinon) ; son en-tête DDS est renormalisé (`corriger_entete`).
+- Le json doit s'appeler `.PNG.DDS.json` (sinon damier rose). Flags : base FL_BITMAP_COMPRESSION + FL_BITMAP_MIPMAP ; albedo transparent + HasTransp ; comp + NO_GAMMA_CORRECTION + METAL_ROUGH_AO_DATA ; norm + TANGENT_DXT5N + NO_GAMMA_CORRECTION. SourceFileDate en FILETIME Windows.
+- Mipmaps norm : `REGLAGES["mips_norm_simples"]` (True = moyenne simple comme les originaux, défaut).
+- layout.json : `regenerer_layout` (manifest.json requis à la racine).
+- paint.net lit mal le BC5S : d'où l'outil.
+
+## 5. Architecture
+Un seul fichier `convertisseur_dds.py` : conversions, `executer_conversions` commune, interface GTK3 (défaut) ou Tk (`--tk` / repli), icône dessinée par code (`creer_icone`), lanceur de menu (`--installer-lanceur` / `--retirer-lanceur`). Mémo détaillé : `docs/memo.txt`.
+
+## 6. État
+Validé en jeu : norm, albd1, comp BC1, json, layout. Interface GTK finie et appréciée.
+
+## 7. Reste à faire (dans l'ordre)
+1. Ajouter une version anglaise dans l'outil (langue affichée selon le système).
+2. Déterminer si l'outil peut fonctionner avec MSFS 2024 (non testable : l'utilisateur ne possède pas 2024, recherche documentaire).
+3. Voir si on peut en faire une version Windows.
+
+Tests encore à faire en MSFS 2020 : albd7 (BC7), albd3, comp/emis en BC7, emis, DDS vers PNG pour BC1/BC3/BC7, textures 4096, lots, lanceur de menu, option mipmaps norm avec/sans.
+
+## 8. Reprendre dans une nouvelle conversation
+Dire : « Je reprends le projet Convert DDS (~/Projets/Convert_DDS), lis CONTEXT.md, on attaque l'action n°1 de la section 7. » Joindre `convertisseur_dds.py` et CONTEXT.md.

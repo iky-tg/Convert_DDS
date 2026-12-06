@@ -1,0 +1,58 @@
+# Convert DDS — convertisseur PNG ⇄ DDS pour les livrées MSFS 2020 (Linux)
+
+Outil graphique (Python + GTK 3) qui convertit par lot des textures de livrées pour **Microsoft Flight Simulator 2020** : PNG vers DDS (albd1, albd3, albd7, norm, comp, emis) et DDS vers PNG. Il écrit aussi le fichier `.PNG.DDS.json` attendu par le simulateur et peut régénérer le `layout.json` d'une livrée.
+
+Auteur : iky_tg.
+
+## Pourquoi cet outil
+
+- GIMP 2.10 lit mal les DDS.
+- paint.net lit mal le **BC5 signé** utilisé par MSFS pour les cartes de normales : les norm enregistrées depuis paint.net deviennent trop claires dans le jeu. L'outil lit et écrit correctement ce format.
+
+## Formats produits
+
+| Choix | Format DDS | Remarque |
+|---|---|---|
+| albd1 | BC1 (DXT1) | comme les textures d'origine du Quasar |
+| albd3 | BC3 (DXT5) | transparence progressive |
+| albd7 | BC7 sRGB | haute qualité |
+| norm | BC5 signé (BC5S) | encodé par le programme lui-même |
+| comp | BC1, ou BC7 linéaire | json avec les indicateurs métal / rugosité / AO |
+| emis | BC1, ou BC7 sRGB | |
+| png | — | DDS vers PNG (les norm sont décodées correctement) |
+
+Les mipmaps sont toujours générées. Nommage : `texture.png` donne `texture.PNG.DDS` et `texture.PNG.DDS.json` ; `texture.PNG.DDS` donne `texture.png`.
+
+## Fonctionnalités
+
+- Traitement par lot, dossier de sortie au choix (vide = à côté du fichier d'origine), écrasement optionnel.
+- Fichier `.PNG.DDS.json` avec les bons indicateurs selon le type (albedo transparent détecté automatiquement).
+- Régénération du `layout.json` d'une livrée (dossier racine contenant `manifest.json`).
+- Interface GTK 3 qui suit le thème du système, sélecteurs de fichiers natifs ; interface Tk de secours (`--tk`).
+- Lanceur dans le menu avec icône : `python3 convertisseur_dds.py --installer-lanceur` (retrait : `--retirer-lanceur`).
+
+## Installation (Linux Mint / Ubuntu)
+
+1. Modules Python et interface :
+   `sudo apt install python3-numpy python3-pil python3-gi gir1.2-gtk-3.0 python3-tk zenity`
+2. **Compressonator CLI** d'AMD (moteur pour BC1, BC3, BC7), version `.deb` Linux : <https://github.com/GPUOpen-Tools/compressonator/releases>
+   `sudo apt install ./compressonatorcli_linux_x86_64_4.6.0.deb` (installé dans `/usr/local/compressonator`).
+3. Sur Linux Mint 22 / Ubuntu 24.04, deux bibliothèques OpenEXR 2.5 manquent : télécharger `libopenexr25` et `libilmbase25` (Ubuntu 22.04, <https://packages.ubuntu.com/jammy/amd64/libopenexr25/download> et `.../libilmbase25/download>`), les extraire avec `dpkg -x paquet.deb extrait_exr`, puis copier `extrait_exr/usr/lib/x86_64-linux-gnu/.` dans `/usr/local/compressonator/pkglibs/`. Vérification : `LD_LIBRARY_PATH=/usr/local/compressonator/pkglibs ldd /usr/local/compressonator/compressonatorcli-bin | grep "not found"` ne doit rien afficher.
+
+Le format norm et la conversion DDS vers PNG fonctionnent sans Compressonator.
+
+## Lancement
+
+```
+git clone https://github.com/iky-tg/Convert_DDS.git
+cd Convert_DDS
+python3 convertisseur_dds.py
+```
+
+## État
+
+Validé dans MSFS 2020 (Proton) : norm (BC5S), albd1, comp en BC1. Voir `CONTEXT.md` pour le détail des tests et ce qu'il reste à faire (version anglaise, MSFS 2024, version Windows).
+
+## Licence
+
+MIT (voir `LICENSE`).

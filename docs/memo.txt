@@ -1,0 +1,193 @@
+MEMO - CONVERTISSEUR PNG <-> DDS POUR MSFS 2020 (Linux Mint 22.3)
+==================================================================
+Fichier du programme : convertisseur_dds.py
+Mis à jour le 7 novembre 2026
+
+
+1. A QUOI SERT L'OUTIL
+----------------------
+Fenêtre graphique qui convertit par lot des textures :
+  - PNG -> DDS aux formats albd1, albd3, albd7, norm, comp, emis
+  - DDS -> PNG (qualité équivalente à paint.net, et lecture correcte des norm)
+Il peut aussi créer le fichier .PNG.DDS.json et régénérer le layout.json
+d'une livrée.
+
+Formats produits :
+  albd1  = BC1 (DXT1)               comme les textures d'origine du Quasar
+  albd3  = BC3 (DXT5)
+  albd7  = BC7 sRGB
+  norm   = BC5 signé (BC5S)         avec correction du norm "trop clair"
+  comp   = BC1, ou BC7 linéaire
+  emis   = BC1, ou BC7 sRGB
+Les mipmaps sont toujours générées.
+
+Noms de fichiers :
+  mon_fichier.png (ou .PNG)  ->  mon_fichier.PNG.DDS
+  mon_fichier.PNG.DDS        ->  mon_fichier.png
+  json associé : mon_fichier.PNG.DDS.json   (attention : avec ".DDS" dedans,
+  sinon MSFS affiche un damier rose)
+
+
+2. INSTALLATION DEPUIS ZERO
+---------------------------
+Etape A - Compressonator CLI (moteur pour BC1, BC3, BC7)
+  Téléchargement : https://github.com/GPUOpen-Tools/compressonator/releases
+  Fichier utilisé : compressonatorcli_linux_x86_64_4.6.0.deb
+  Dans un terminal :
+      cd ~/Téléchargements
+      sudo apt install ./compressonatorcli_linux_x86_64_4.6.0.deb
+  Il s'installe dans /usr/local/compressonator.
+
+Etape B - Deux bibliothèques manquantes (OpenEXR 2.5)
+  Télécharger les deux paquets de Ubuntu 22.04 (clic sur un miroir) :
+      https://packages.ubuntu.com/jammy/amd64/libopenexr25/download
+      https://packages.ubuntu.com/jammy/amd64/libilmbase25/download
+  Fichiers : libopenexr25_2.5.7-1_amd64.deb et libilmbase25_2.5.7-2_amd64.deb
+  Ne pas les installer par double-clic. Dans un terminal :
+      cd ~/Téléchargements
+      dpkg -x libopenexr25_2.5.7-1_amd64.deb extrait_exr
+      dpkg -x libilmbase25_2.5.7-2_amd64.deb extrait_exr
+      sudo cp -a ~/Téléchargements/extrait_exr/usr/lib/x86_64-linux-gnu/. /usr/local/compressonator/pkglibs/
+  Vérification (ne doit rien afficher) :
+      LD_LIBRARY_PATH=/usr/local/compressonator/pkglibs ldd /usr/local/compressonator/compressonatorcli-bin | grep "not found"
+
+Etape C - Modules Python et interface
+      sudo apt install python3-numpy python3-pil python3-gi gir1.2-gtk-3.0 python3-tk zenity
+  (déjà installés sur cette machine, sauf à vérifier python3-gi et
+  gir1.2-gtk-3.0 qui sont normalement présents sur Linux Mint ; python3 = 3.12.3)
+
+Etape D - Le programme
+  Placer convertisseur_dds.py dans un dossier définitif (par exemple un
+  dossier "outils" du dossier personnel). Lancement dans un terminal ouvert
+  dans ce dossier :
+      python3 convertisseur_dds.py
+
+
+3. LANCEUR DANS LE MENU DE MINT (avec icône)
+--------------------------------------------
+Installer (une seule fois, depuis le dossier où le script restera) :
+      python3 convertisseur_dds.py --installer-lanceur
+Puis chercher "Convertisseur" dans le menu de Mint.
+Fichiers créés :
+      ~/.local/share/applications/convertisseur-dds.desktop
+      ~/.local/share/icons/convertisseur-dds.png
+Si le script est déplacé : relancer la commande ci-dessus depuis son
+nouveau dossier.
+
+Pour que le lanceur ouvre l'ancienne interface Tk au lieu de GTK, ajouter
+--tk à la commande d'installation :
+      python3 convertisseur_dds.py --installer-lanceur --tk
+
+Désinstaller le lanceur :
+      python3 convertisseur_dds.py --retirer-lanceur
+
+
+4. DESINSTALLATION COMPLETE
+---------------------------
+  1) python3 convertisseur_dds.py --retirer-lanceur
+  2) supprimer le fichier convertisseur_dds.py
+  3) (facultatif) retirer Compressonator :
+         sudo apt remove compressonatorcli
+         sudo rm -r /usr/local/compressonator
+  4) (facultatif) supprimer le dossier ~/Téléchargements/extrait_exr
+Les modules Python et zenity servent aussi à d'autres programmes : les laisser.
+
+
+5. UTILISATION RAPIDE
+---------------------
+Interface : fenêtre GTK qui reprend automatiquement le thème de Mint
+(couleurs, mode sombre, sélecteurs de fichiers natifs). Si GTK est absent,
+le programme bascule tout seul sur l'ancienne interface Tk. Pour forcer
+l'ancienne interface :  python3 convertisseur_dds.py --tk
+  - "Ajouter des fichiers..." : ouvre le sélecteur de Mint (plusieurs fichiers
+    possibles). Les fichiers de la liste doivent tous être des PNG (conversion
+    vers un format DDS) ou tous des DDS (conversion vers png).
+  - Choisir le format de sortie, cocher ou non le json (grisé pour "png").
+  - "Albedo transparent (json)" : auto = détecté dans le PNG, ou oui / non.
+  - "Dossier de sortie" : vide = à côté du fichier d'origine.
+  - "Ecraser les fichiers existants" : sinon un fichier déjà présent est ignoré.
+  - Bloc "Livrée" : choisir le dossier racine (celui qui contient manifest.json),
+    cocher "Régénérer le layout.json après la conversion", ou cliquer sur
+    "Régénérer le layout.json maintenant". L'ancien layout.json est écrasé
+    sans copie de sauvegarde. manifest.json est listé seulement si l'ancien
+    layout.json le listait ; layout.json, les fichiers cachés (commençant par
+    un point) et les dossiers _CVT_ sont ignorés.
+
+
+6. ETAT DES TESTS
+-----------------
+Validé en conditions réelles :
+  - norm en BC5 signé : rendu identique à l'original dans MSFS (le défaut
+    "norm trop clair" venait de paint.net, qui lit mal le BC5 signé)
+  - albd1 (BC1) : textures correctes dans MSFS, avec le json
+  - norm : fonctionne aussi après modification d'un PNG, avec le json corrigé
+    (indicateurs FL_BITMAP_TANGENT_DXT5N et FL_BITMAP_NO_GAMMA_CORRECTION)
+  - comp en BC1 : fonctionne dans MSFS
+  - indicateurs json de albd, comp et emis identiques à ceux des json
+    d'origine du Quasar (relevé du 6 novembre 2026)
+  - en-têtes BC1 et BC5S identiques à ceux des textures d'origine du Quasar
+  - en-tête BC7 identique à celui d'une texture BC7 qui fonctionne
+    (taille du fichier conforme)
+  - régénération du layout.json, sélecteur de fichiers de Mint, icône
+    de la fenêtre
+
+Reste à tester (à signaler si un problème apparaît) :
+  [ ] norm "un peu plus clair" que l'original : légère différence, pas gênante
+      d'après l'utilisateur ; tests en cours sur d'autres norm. Le niveau
+      principal est quasi identique à l'original (écart 0,0004).
+  [ ] albd7 (BC7 sRGB) dans MSFS avec des noms de json corrects
+      (le premier essai a échoué à cause du json mal nommé : rien ne prouve
+      un problème de BC7)
+  [ ] albd3 (BC3) dans MSFS
+  [ ] comp en BC7 : écrit en "linéaire" (code DXGI 98) ;
+      si les reflets paraissent faux, essayer le code sRGB (99)
+  [ ] emis en BC1 et en BC7
+  [ ] albedo transparent (ex. la verrière) : détection auto du "HasTransp"
+  [ ] DDS -> PNG sur de vrais fichiers BC1, BC3, BC7 (lus avec Pillow)
+      et comparaison avec le rendu de paint.net
+  [ ] lot de plusieurs fichiers à la fois, et textures 4096 x 4096
+      (durée, mémoire, surtout pour norm et BC7)
+  [ ] lanceur du menu de Mint : entrée visible, ouverture de la fenêtre,
+      icône dans le panneau du bas
+  [ ] livrée complète avec layout.json régénéré par l'outil, chargée dans MSFS
+  [ ] NOUVELLE interface GTK (thème de Mint) : affichage, liste de fichiers
+      (ajout, retrait de la sélection, vidage), menus déroulants, cases grisées
+      selon le format, sélecteurs de fichiers et de dossiers, journal qui
+      défile, roue d'attente pendant la conversion, lanceur du menu.
+      En cas de souci : relancer avec --tk et le signaler
+
+
+7. POUR REPRENDRE AVEC CLAUDE DANS UNE NOUVELLE CONVERSATION
+------------------------------------------------------------
+Fournir : ce mémo, le fichier convertisseur_dds.py, la conversion utilisée,
+ce que la fenêtre a écrit dans son journal et ce qui est visible dans MSFS.
+
+Points techniques à connaître :
+  - Le programme contient deux interfaces : GTK 3 (par défaut, via python3-gi)
+    et Tk (--tk, ou repli automatique). Elles partagent les mêmes fonctions
+    de conversion (executer_conversions, png_vers_dds, dds_vers_png,
+    regenerer_layout). L'interface GTK a été vérifiée ici seulement avec de
+    fausses classes GTK, pas affichée à l'écran.
+  - Mipmaps des norm : deux méthodes au choix, par la case "Norm : mipmaps comme
+    les originaux (moyenne simple)" de la fenêtre (cochée par défaut, active
+    seulement pour le format norm) :
+      * cochée = moyenne simple 2x2 de X et Y, comme les mipmaps du norm
+        d'origine du Quasar (mesuré le 7 novembre 2026) ; validée en jeu ;
+      * décochée = normales renormalisées à chaque réduction (relief fin plus
+        marqué de loin).
+    Une perte de relief constatée un moment venait d'une confusion de textures.
+  - Compressonator ne convertit pas correctement le BC5 signé : les norm
+    sont encodés par le programme lui-même (BC5S, mipmaps recalculées en
+    gardant les normales unitaires) et décodés par lui aussi.
+  - L'outil corrige l'en-tête de chaque DDS produit par Compressonator :
+    indicateurs 0x000A1007, taille du premier niveau, profondeur 1,
+    caps 0x00401008, marque DXT1 / DXT5 pour BC1 / BC3, code DXGI 99 (BC7 sRGB)
+    pour albd7 et emis, 98 (BC7 linéaire) pour comp.
+  - Compressonator est lancé via /bin/bash (son lanceur n'a pas d'en-tête de
+    script) ; chemin utilisé : /usr/local/compressonator/compressonatorcli
+  - Contenu du json : {"Version":2,"SourceFileDate":...,"Flags":
+    ["FL_BITMAP_COMPRESSION","FL_BITMAP_MIPMAP"]} ; l'albedo transparent
+    ajoute "HasTransp":true ; comp ajoute "FL_BITMAP_NO_GAMMA_CORRECTION" et
+    "FL_BITMAP_METAL_ROUGH_AO_DATA" ; norm ajoute "FL_BITMAP_TANGENT_DXT5N" et
+    "FL_BITMAP_NO_GAMMA_CORRECTION" (relevé sur le json d'origine du norm du
+    Quasar). Sans ces deux indicateurs, un norm correct donnait un damier rose.

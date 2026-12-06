@@ -1,0 +1,1157 @@
+#!/usr/bin/env python3
+# Convertisseur PNG <-> DDS pour les textures de livrées MSFS 2020.
+# Auteur : iky_tg - licence MIT (voir le fichier LICENSE)
+# Lancer avec : python3 convertisseur_dds.py
+import base64
+import io
+import json
+import os
+import queue
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+# Emplacement de Compressonator CLI (installé avec le paquet .deb)
+COMPRESSONATOR = "/usr/local/compressonator/compressonatorcli"
+
+# Nom affiché -> (type de texture, codage)
+FORMATS = {
+    "albd1 (BC1)": ("albd", "BC1"),
+    "albd3 (BC3)": ("albd", "BC3"),
+    "albd7 (BC7)": ("albd", "BC7S"),
+    "norm (BC5 signé)": ("norm", "BC5S"),
+    "comp (BC1)": ("comp", "BC1"),
+    "comp (BC7)": ("comp", "BC7L"),
+    "emis (BC1)": ("emis", "BC1"),
+    "emis (BC7)": ("emis", "BC7S"),
+    "png (depuis un DDS)": ("png", None),
+}
+
+# Indicateurs du fichier .json selon le type de texture
+FLAGS_BASE = ["FL_BITMAP_COMPRESSION", "FL_BITMAP_MIPMAP"]
+FLAGS_COMP = FLAGS_BASE + ["FL_BITMAP_NO_GAMMA_CORRECTION", "FL_BITMAP_METAL_ROUGH_AO_DATA"]
+FLAGS_NORM = FLAGS_BASE + ["FL_BITMAP_TANGENT_DXT5N", "FL_BITMAP_NO_GAMMA_CORRECTION"]
+
+# Réglage des mipmaps des norm : True = moyenne simple (comme les norm d'origine du Quasar),
+# False = normales renormalisées à chaque réduction (relief fin plus marqué de loin).
+REGLAGES = {"mips_norm_simples": True}
+
+# Code DXGI écrit dans l'en-tête des BC7 (99 = sRGB, 98 = linéaire)
+DXGI_BC7_SRGB = 99
+DXGI_BC7_LINEAIRE = 98
+
+
+# ----------------------------------------------------------------------
+# Noms de fichiers
+# ----------------------------------------------------------------------
+def dossier_de_sortie(src, dossier):
+    # Dossier choisi, ou à défaut celui du fichier d'origine
+    return dossier if dossier else os.path.dirname(os.path.abspath(src))
+
+
+def nom_sortie_dds(src, dossier=""):
+    nom = os.path.splitext(os.path.basename(src))[0] + ".PNG.DDS"
+    return os.path.join(dossier_de_sortie(src, dossier), nom)
+
+
+def nom_sortie_png(src, dossier=""):
+    nom = os.path.basename(src)
+    if nom.upper().endswith(".PNG.DDS"):
+        nom = nom[:-8] + ".png"
+    else:
+        nom = os.path.splitext(nom)[0] + ".png"
+    return os.path.join(dossier_de_sortie(src, dossier), nom)
+
+
+# ----------------------------------------------------------------------
+# BC5 (normales) : lecture
+# ----------------------------------------------------------------------
+def lire_dds_bc5(chemin):
+    # Renvoie (largeur, hauteur, signe, donnees) si le DDS est du BC5, sinon None.
+    with open(chemin, "rb") as f:
+        data = f.read()
+    if data[:4] != b"DDS ":
+        raise ValueError("ce fichier n'est pas un DDS")
+    hauteur, largeur = struct.unpack_from("<II", data, 12)
+    fourcc = data[84:88]
+    debut = 128
+    signe = None
+    if fourcc == b"BC5S":
+        signe = True
+    elif fourcc in (b"BC5U", b"ATI2"):
+        signe = False
+    elif fourcc == b"DX10":
+        dxgi = struct.unpack_from("<I", data, 128)[0]
+        debut = 148
+        if dxgi == 84:
+            signe = True
+        elif dxgi == 83:
+            signe = False
+    if signe is None:
+        return None
+    return largeur, hauteur, signe, data[debut:]
+
+
+def decoder_bc4(blocs, signe):
+    n = blocs.shape[0]
+    if signe:
+        e0 = np.maximum(blocs[:, 0].astype(np.int8).astype(np.float32), -127)
+        e1 = np.maximum(blocs[:, 1].astype(np.int8).astype(np.float32), -127)
+        bas, haut = -127.0, 127.0
+    else:
+        e0 = blocs[:, 0].astype(np.float32)
+        e1 = blocs[:, 1].astype(np.float32)
+        bas, haut = 0.0, 255.0
+    palette = np.zeros((n, 8), np.float32)
+    palette[:, 0] = e0
+    palette[:, 1] = e1
+    mode8 = e0 > e1
+    for i in range(2, 8):
+        p8 = ((8 - i) * e0 + (i - 1) * e1) / 7.0
+        if i <= 5:
+            p6 = ((6 - i) * e0 + (i - 1) * e1) / 5.0
+        else:
+            p6 = np.full(n, bas if i == 6 else haut, np.float32)
+        palette[:, i] = np.where(mode8, p8, p6)
+    octets = blocs[:, 2:8].astype(np.uint64)
+    bits = np.zeros(n, np.uint64)
+    for k in range(6):
+        bits |= octets[:, k] << np.uint64(8 * k)
+    indices = np.zeros((n, 16), np.int64)
+    for t in range(16):
+        indices[:, t] = ((bits >> np.uint64(3 * t)) & np.uint64(7)).astype(np.int64)
+    valeurs = np.take_along_axis(palette, indices, axis=1)
+    if signe:
+        return valeurs / 127.0
+    return valeurs / 255.0 * 2.0 - 1.0
+
+
+def blocs_vers_image(vals, bw, bh):
+    return vals.reshape(bh, bw, 4, 4).transpose(0, 2, 1, 3).reshape(bh * 4, bw * 4)
+
+
+def dds_bc5_vers_image(largeur, hauteur, signe, donnees):
+    bw, bh = (largeur + 3) // 4, (hauteur + 3) // 4
+    nb = bw * bh
+    arr = np.frombuffer(donnees[: nb * 16], np.uint8).reshape(nb, 16)
+    x = blocs_vers_image(decoder_bc4(arr[:, 0:8], signe), bw, bh)[:hauteur, :largeur]
+    y = blocs_vers_image(decoder_bc4(arr[:, 8:16], signe), bw, bh)[:hauteur, :largeur]
+    z = np.sqrt(np.clip(1.0 - x * x - y * y, 0.0, 1.0))
+    rgb = np.stack([x, y, z], axis=-1)
+    png = np.clip(np.round((rgb * 0.5 + 0.5) * 255.0), 0, 255).astype(np.uint8)
+    return Image.fromarray(png, "RGB")
+
+
+# ----------------------------------------------------------------------
+# BC5 signé (normales) : écriture
+# ----------------------------------------------------------------------
+def normales_depuis_image(img):
+    a = np.asarray(img.convert("RGB"), dtype=np.float32) / 255.0
+    x = a[:, :, 0] * 2.0 - 1.0
+    y = a[:, :, 1] * 2.0 - 1.0
+    z = np.sqrt(np.clip(1.0 - x * x - y * y, 0.0, 1.0))
+    return np.stack([x, y, z], axis=-1)
+
+
+def reduire(a):
+    h, w, _ = a.shape
+    if h > 1:
+        a = (a[0:h // 2 * 2:2] + a[1:h // 2 * 2:2]) / 2.0
+    if w > 1:
+        a = (a[:, 0:w // 2 * 2:2] + a[:, 1:w // 2 * 2:2]) / 2.0
+    if REGLAGES["mips_norm_simples"]:
+        return a  # moyenne simple, comme les mipmaps des norm d'origine
+    longueur = np.sqrt((a * a).sum(axis=-1, keepdims=True))
+    return a / np.maximum(longueur, 1e-6)
+
+
+def en_blocs(canal):
+    h, w = canal.shape
+    bh, bw = (h + 3) // 4, (w + 3) // 4
+    canal = np.pad(canal, ((0, bh * 4 - h), (0, bw * 4 - w)), mode="edge")
+    return canal.reshape(bh, 4, bw, 4).transpose(0, 2, 1, 3).reshape(bh * bw, 16)
+
+
+def encoder_bc4_signe(vals):
+    n = vals.shape[0]
+    v = np.clip(np.round(vals * 127.0), -127, 127).astype(np.int16)
+    e0 = v.max(axis=1)
+    e1 = v.min(axis=1)
+    palette = np.zeros((n, 8), np.float32)
+    palette[:, 0] = e0
+    palette[:, 1] = e1
+    for i in range(2, 8):
+        palette[:, i] = ((8 - i) * e0 + (i - 1) * e1) / 7.0
+    ecart = np.abs(v[:, :, None].astype(np.float32) - palette[:, None, :])
+    idx = ecart.argmin(axis=2).astype(np.uint64)
+    bits = np.zeros(n, np.uint64)
+    for t in range(16):
+        bits |= idx[:, t] << np.uint64(3 * t)
+    sortie = np.zeros((n, 8), np.uint8)
+    sortie[:, 0] = e0.astype(np.int8).view(np.uint8)
+    sortie[:, 1] = e1.astype(np.int8).view(np.uint8)
+    for k in range(6):
+        sortie[:, 2 + k] = ((bits >> np.uint64(8 * k)) & np.uint64(255)).astype(np.uint8)
+    return sortie
+
+
+def encoder_niveau_bc5s(x, y):
+    bx, by = en_blocs(x), en_blocs(y)
+    morceaux = []
+    pas = 32768
+    for d in range(0, bx.shape[0], pas):
+        r = encoder_bc4_signe(bx[d:d + pas])
+        g = encoder_bc4_signe(by[d:d + pas])
+        morceaux.append(np.concatenate([r, g], axis=1))
+    return np.concatenate(morceaux, axis=0).tobytes()
+
+
+def entete_bc5s(largeur, hauteur, nb_mips):
+    h = bytearray(128)
+    h[0:4] = b"DDS "
+    struct.pack_into("<I", h, 4, 124)
+    struct.pack_into("<I", h, 8, 0x000A1007)
+    struct.pack_into("<II", h, 12, hauteur, largeur)
+    struct.pack_into("<I", h, 20, ((largeur + 3) // 4) * ((hauteur + 3) // 4) * 16)
+    struct.pack_into("<I", h, 24, 1)
+    struct.pack_into("<I", h, 28, nb_mips)
+    struct.pack_into("<I", h, 76, 32)
+    struct.pack_into("<I", h, 80, 4)
+    h[84:88] = b"BC5S"
+    struct.pack_into("<I", h, 108, 0x00401008)
+    return bytes(h)
+
+
+def ecrire_norm_bc5s(img, dest):
+    vec = normales_depuis_image(img)
+    hauteur, largeur, _ = vec.shape
+    nb_mips = int(np.floor(np.log2(max(hauteur, largeur)))) + 1
+    with open(dest, "wb") as f:
+        f.write(entete_bc5s(largeur, hauteur, nb_mips))
+        for niveau in range(nb_mips):
+            f.write(encoder_niveau_bc5s(vec[:, :, 0], vec[:, :, 1]))
+            if niveau < nb_mips - 1:
+                vec = reduire(vec)
+
+
+# ----------------------------------------------------------------------
+# BC1 / BC3 / BC7 via Compressonator
+# ----------------------------------------------------------------------
+def corriger_entete(chemin, codage):
+    # Met l'en-tête du DDS au format attendu par MSFS.
+    with open(chemin, "r+b") as f:
+        h = bytearray(f.read(148))
+        if h[:4] != b"DDS ":
+            raise ValueError("fichier DDS produit invalide")
+        # Indicateurs standards (identiques à ceux des DDS qui fonctionnent dans MSFS)
+        largeur, hauteur = struct.unpack_from("<II", h, 16)[0], struct.unpack_from("<I", h, 12)[0]
+        octets_bloc = 8 if codage == "BC1" else 16
+        taille_niveau_0 = ((largeur + 3) // 4) * ((hauteur + 3) // 4) * octets_bloc
+        f.seek(8)
+        f.write(struct.pack("<I", 0x000A1007))
+        f.seek(20)
+        f.write(struct.pack("<I", taille_niveau_0))
+        f.seek(24)
+        f.write(struct.pack("<I", 1))
+        f.seek(108)
+        f.write(struct.pack("<I", 0x00401008))
+        fourcc = bytes(h[84:88])
+        if codage in ("BC1", "BC3"):
+            attendu = b"DXT1" if codage == "BC1" else b"DXT5"
+            if fourcc == b"DX10":
+                raise ValueError("en-tête DX10 inattendu pour du " + codage)
+            if fourcc != attendu:
+                f.seek(84)
+                f.write(attendu)
+        else:
+            if fourcc != b"DX10":
+                raise ValueError("en-tête BC7 inattendu (pas de DX10)")
+            dxgi = DXGI_BC7_SRGB if codage == "BC7S" else DXGI_BC7_LINEAIRE
+            f.seek(128)
+            f.write(struct.pack("<I", dxgi))
+
+
+def encoder_avec_compressonator(img, codage, dest):
+    if not os.path.exists(COMPRESSONATOR):
+        raise RuntimeError("Compressonator introuvable : " + COMPRESSONATOR)
+    fmt = {"BC1": "BC1", "BC3": "BC3", "BC7S": "BC7", "BC7L": "BC7"}[codage]
+    with tempfile.TemporaryDirectory() as tmp:
+        entree = os.path.join(tmp, "source.png")
+        sortie = os.path.join(tmp, "resultat.dds")
+        if codage == "BC1":
+            img.convert("RGB").save(entree)
+        else:
+            img.convert("RGBA").save(entree)
+        res = subprocess.run(
+            ["/bin/bash", COMPRESSONATOR, "-fd", fmt, "-miplevels", "20", entree, sortie],
+            capture_output=True, text=True,
+        )
+        if not os.path.exists(sortie) or os.path.getsize(sortie) < 148:
+            raise RuntimeError("Compressonator n'a pas produit de fichier : "
+                               + (res.stdout + res.stderr).strip()[-300:])
+        corriger_entete(sortie, codage)
+        shutil.copyfile(sortie, dest)
+
+
+# ----------------------------------------------------------------------
+# Fichier .json
+# ----------------------------------------------------------------------
+def date_fichier(chemin):
+    # Date du fichier source au format Windows (centaines de nanosecondes depuis 1601)
+    return int(os.path.getmtime(chemin)) * 10_000_000 + 116444736000000000
+
+
+def ecrire_json(src, dest_dds, type_tex, transparent):
+    if type_tex == "comp":
+        flags = FLAGS_COMP
+    elif type_tex == "norm":
+        flags = FLAGS_NORM
+    else:
+        flags = FLAGS_BASE
+    contenu = {"Version": 2, "SourceFileDate": date_fichier(src), "Flags": flags}
+    if type_tex == "albd" and transparent:
+        contenu["HasTransp"] = True
+    with open(dest_dds + ".json", "w", encoding="utf-8") as f:
+        f.write(json.dumps(contenu, separators=(",", ":")))
+
+
+# ----------------------------------------------------------------------
+# Conversions de fichiers
+# ----------------------------------------------------------------------
+def a_de_la_transparence(img):
+    if img.mode in ("RGBA", "LA", "PA") or "transparency" in img.info:
+        alpha = img.convert("RGBA").getchannel("A")
+        return alpha.getextrema()[0] < 255
+    return False
+
+
+def png_vers_dds(src, type_tex, codage, ecraser, avec_json, transparence, dossier, log):
+    dest = nom_sortie_dds(src, dossier)
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    if os.path.exists(dest) and not ecraser:
+        log("  Ignoré : " + os.path.basename(dest) + " existe déjà (cocher « Écraser »).")
+        return
+    img = Image.open(src)
+    img.load()
+    transp = a_de_la_transparence(img)
+    if codage == "BC5S":
+        ecrire_norm_bc5s(img, dest)
+    else:
+        if codage == "BC1" and transp:
+            log("  Attention : la transparence est ignorée avec le BC1.")
+        encoder_avec_compressonator(img, codage, dest)
+    if avec_json:
+        if transparence == "oui":
+            transp = True
+        elif transparence == "non":
+            transp = False
+        ecrire_json(src, dest, type_tex, transp)
+    log("  OK : " + os.path.basename(dest) + (" + .json" if avec_json else ""))
+
+
+def dds_vers_png(src, ecraser, dossier, log):
+    dest = nom_sortie_png(src, dossier)
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    if os.path.exists(dest) and not ecraser:
+        log("  Ignoré : " + os.path.basename(dest) + " existe déjà (cocher « Écraser »).")
+        return
+    bc5 = lire_dds_bc5(src)
+    if bc5 is not None:
+        img = dds_bc5_vers_image(*bc5)
+    else:
+        with Image.open(src) as im:
+            im.load()
+            img = im.convert("RGBA")
+        if img.getchannel("A").getextrema()[0] == 255:
+            img = img.convert("RGB")
+    img.save(dest)
+    log("  OK : " + os.path.basename(dest))
+
+
+# ----------------------------------------------------------------------
+# layout.json d'une livrée
+# ----------------------------------------------------------------------
+def trouver_racine_livree(chemin):
+    # Remonte depuis ce dossier jusqu'au premier dossier qui contient manifest.json.
+    dossier = os.path.abspath(chemin)
+    for _ in range(12):
+        if os.path.isfile(os.path.join(dossier, "manifest.json")):
+            return dossier
+        parent = os.path.dirname(dossier)
+        if parent == dossier:
+            break
+        dossier = parent
+    return None
+
+
+def regenerer_layout(racine, log):
+    # Recrée le layout.json à la racine d'une livrée (liste des fichiers, tailles et dates).
+    racine = os.path.abspath(racine)
+    if not os.path.isfile(os.path.join(racine, "manifest.json")):
+        trouve = trouver_racine_livree(racine)
+        if trouve:
+            raise ValueError("pas de manifest.json ici ; la racine de la livrée semble être : " + trouve)
+        raise ValueError("pas de manifest.json dans ce dossier : ce n'est pas la racine d'une livrée")
+    chemin_layout = os.path.join(racine, "layout.json")
+    # On imite l'ancien layout.json : manifest.json y figurait-il ?
+    inclure_manifest = False
+    if os.path.isfile(chemin_layout):
+        try:
+            with open(chemin_layout, encoding="utf-8-sig") as f:
+                ancien = json.load(f)
+            inclure_manifest = any(
+                str(e.get("path", "")).lower().endswith("manifest.json")
+                for e in ancien.get("content", [])
+            )
+        except (OSError, ValueError, AttributeError):
+            pass
+    entrees = []
+    for dossier, sous_dossiers, fichiers in os.walk(racine):
+        sous_dossiers[:] = sorted(d for d in sous_dossiers if d != "_CVT_")
+        for nom in sorted(fichiers):
+            if nom.startswith("."):
+                continue
+            if dossier == racine and nom.lower() == "layout.json":
+                continue
+            if dossier == racine and nom.lower() == "manifest.json" and not inclure_manifest:
+                continue
+            chemin = os.path.join(dossier, nom)
+            st = os.stat(chemin)
+            entrees.append({
+                "path": os.path.relpath(chemin, racine).replace(os.sep, "/"),
+                "size": st.st_size,
+                "date": st.st_mtime_ns // 100 + 116444736000000000,
+            })
+    temporaire = chemin_layout + ".tmp"
+    try:
+        with open(temporaire, "w", encoding="utf-8") as f:
+            json.dump({"content": entrees}, f, indent=2, ensure_ascii=False)
+        os.replace(temporaire, chemin_layout)
+    finally:
+        if os.path.exists(temporaire):
+            os.remove(temporaire)
+    log("layout.json régénéré : " + str(len(entrees)) + " fichiers listés.")
+
+
+# ----------------------------------------------------------------------
+# Icône de la fenêtre (dessinée par le programme, aucun fichier à ajouter)
+# ----------------------------------------------------------------------
+def creer_icone(taille=256):
+    # Une grille de blocs 4x4 aux couleurs d'une normale, et un badge avec deux flèches opposées.
+    s = 1024
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    fond = (38, 32, 84, 255)
+    d.rounded_rectangle((0, 0, s - 1, s - 1), radius=190, fill=fond)
+    marge, ecart, case = 150, 28, 160
+    for i in range(4):
+        for j in range(4):
+            x = marge + i * (case + ecart)
+            y = marge + j * (case + ecart)
+            couleur = (int(128 + (i - 1.5) * 36), int(128 + (j - 1.5) * 36), 250, 255)
+            d.rounded_rectangle((x, y, x + case, y + case), radius=26, fill=couleur)
+    cx, cy = 770, 770
+    d.ellipse((cx - 216, cy - 216, cx + 216, cy + 216), fill=fond)
+    d.ellipse((cx - 190, cy - 190, cx + 190, cy + 190), fill=(245, 245, 255, 255))
+    fleche = (60, 50, 150, 255)
+    d.rectangle((670, 703, 790, 737), fill=fleche)
+    d.polygon([(785, 670), (785, 770), (860, 720)], fill=fleche)
+    d.rectangle((750, 803, 870, 837), fill=fleche)
+    d.polygon([(755, 770), (755, 870), (680, 820)], fill=fleche)
+    return img.resize((taille, taille), Image.LANCZOS)
+
+
+# ----------------------------------------------------------------------
+# Lanceur dans le menu des applications (à installer une seule fois)
+# ----------------------------------------------------------------------
+NOM_LANCEUR = "convertisseur-dds"
+CLASSE_FENETRE = "Convertisseur_dds"
+
+
+def chemins_lanceur():
+    base = os.path.expanduser("~/.local/share")
+    return (os.path.join(base, "applications", NOM_LANCEUR + ".desktop"),
+            os.path.join(base, "icons", NOM_LANCEUR + ".png"))
+
+
+def installer_lanceur():
+    script = os.path.abspath(__file__)
+    for chemin in (script, sys.executable):
+        if any(c in chemin for c in '"`$\\'):
+            print("Ce chemin contient un caractère non géré, déplace le script dans un dossier plus simple :")
+            print(chemin)
+            return
+    fichier_desktop, fichier_icone = chemins_lanceur()
+    os.makedirs(os.path.dirname(fichier_desktop), exist_ok=True)
+    os.makedirs(os.path.dirname(fichier_icone), exist_ok=True)
+    creer_icone(256).save(fichier_icone)
+    exec_cmd = '"{}" "{}"'.format(sys.executable.replace("%", "%%"), script.replace("%", "%%"))
+    if "--tk" in sys.argv:
+        exec_cmd += " --tk"  # lanceur qui ouvre l'ancienne interface Tk
+    contenu = (
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=Convertisseur DDS\n"
+        "Comment=Convertir des textures PNG et DDS pour MSFS 2020\n"
+        "Exec=" + exec_cmd + "\n"
+        "Icon=" + fichier_icone + "\n"
+        "Terminal=false\n"
+        "Categories=Graphics;\n"
+        "StartupWMClass=" + CLASSE_FENETRE + "\n"
+    )
+    with open(fichier_desktop, "w", encoding="utf-8") as f:
+        f.write(contenu)
+    os.chmod(fichier_desktop, 0o755)
+    if shutil.which("update-desktop-database"):
+        subprocess.run(["update-desktop-database", os.path.dirname(fichier_desktop)],
+                       capture_output=True)
+    print("Lanceur installé :", fichier_desktop)
+    print("Il pointe vers :", script)
+    print("Ne déplace plus ce script ensuite, sinon relance cette commande depuis son nouvel emplacement.")
+
+
+def retirer_lanceur():
+    for chemin in chemins_lanceur():
+        if os.path.exists(chemin):
+            os.remove(chemin)
+            print("Supprimé :", chemin)
+    print("Lanceur retiré.")
+
+
+# ----------------------------------------------------------------------
+# Sélecteur de fichiers du système (celui de Linux Mint, via zenity)
+# ----------------------------------------------------------------------
+def selection_systeme(args, depart):
+    # Renvoie la liste des chemins choisis, [] si l'utilisateur annule,
+    # ou None si zenity n'est pas utilisable (on utilisera alors le sélecteur de Tk).
+    if shutil.which("zenity") is None:
+        return None
+    cmd = ["zenity", "--file-selection"] + args
+    if depart and os.path.isdir(depart):
+        cmd.append("--filename=" + depart.rstrip("/") + "/")
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True)
+    except OSError:
+        return None
+    if res.returncode == 1:
+        return []
+    if res.returncode != 0:
+        return None
+    return [ligne for ligne in res.stdout.split("\n") if ligne]
+
+
+ARGS_FICHIERS = [
+    "--multiple",
+    "--separator=\n",
+    "--title=Choisir des fichiers",
+    "--file-filter=Textures (png, dds) | *.png *.PNG *.dds *.DDS",
+    "--file-filter=Tous les fichiers | *",
+]
+ARGS_DOSSIER = ["--directory", "--title=Choisir le dossier de sortie"]
+ARGS_RACINE = ["--directory", "--title=Choisir le dossier racine de la livrée"]
+
+
+# ----------------------------------------------------------------------
+# Travail commun aux deux interfaces
+# ----------------------------------------------------------------------
+def executer_conversions(liste_fichiers, nom_format, json_on, transp, ecr, dossier, racine, log):
+    type_tex, codage = FORMATS[nom_format]
+    ok = 0
+    for chemin in liste_fichiers:
+        log("• " + os.path.basename(chemin))
+        ext = chemin.lower()
+        try:
+            if type_tex == "png":
+                if not ext.endswith(".dds"):
+                    log("  Ignoré : ce n'est pas un DDS.")
+                    continue
+                dds_vers_png(chemin, ecr, dossier, log)
+            else:
+                if not ext.endswith(".png"):
+                    log("  Ignoré : ce n'est pas un PNG.")
+                    continue
+                png_vers_dds(chemin, type_tex, codage, ecr, json_on, transp, dossier, log)
+            ok += 1
+        except Exception as e:
+            log("  ERREUR : " + str(e))
+    log("Terminé (" + str(ok) + " fichier(s) traité(s)).")
+    if racine:
+        try:
+            regenerer_layout(racine, log)
+        except Exception as e:
+            log("ERREUR layout.json : " + str(e))
+
+
+# ----------------------------------------------------------------------
+# Fenêtre Tk (ancienne interface, utilisée avec --tk ou si GTK est absent)
+# ----------------------------------------------------------------------
+def lancer_fenetre_tk():
+    import tkinter as tk
+    from tkinter import filedialog, ttk
+
+    fenetre = tk.Tk(className=CLASSE_FENETRE)
+    fenetre.title("Convertisseur PNG <-> DDS (MSFS 2020)")
+    try:
+        icones = []
+        for taille in (256, 64, 32):
+            tampon = io.BytesIO()
+            creer_icone(taille).save(tampon, "PNG")
+            icones.append(tk.PhotoImage(data=base64.b64encode(tampon.getvalue())))
+        fenetre.iconphoto(True, *icones)
+        fenetre.icones = icones  # garder une référence pour que l'image ne disparaisse pas
+    except Exception:
+        pass  # l'icône est purement décorative
+    fenetre.geometry("780x820")
+
+    fichiers = []
+    messages = queue.Queue()
+    dernier = {"dossier": ""}  # dernier dossier utilisé, pour y rouvrir le sélecteur
+
+    cadre = ttk.Frame(fenetre, padding=10)
+    cadre.pack(fill="both", expand=True)
+
+    ttk.Label(cadre, text="Fichiers à convertir (PNG ou DDS) :").pack(anchor="w")
+    zone_liste = ttk.Frame(cadre)
+    zone_liste.pack(fill="both", expand=True, pady=4)
+    liste = tk.Listbox(zone_liste, selectmode="extended", height=8)
+    barre = ttk.Scrollbar(zone_liste, command=liste.yview)
+    liste.config(yscrollcommand=barre.set)
+    liste.pack(side="left", fill="both", expand=True)
+    barre.pack(side="right", fill="y")
+
+    def ajouter():
+        choix = selection_systeme(ARGS_FICHIERS, dernier["dossier"])
+        if choix is None:  # zenity indisponible : sélecteur de secours
+            choix = filedialog.askopenfilenames(
+                title="Choisir des fichiers",
+                filetypes=[("Textures", "*.png *.PNG *.dds *.DDS"), ("Tous les fichiers", "*")],
+            )
+        for c in choix:
+            if c not in fichiers:
+                fichiers.append(c)
+                liste.insert("end", c)
+        if choix:
+            dernier["dossier"] = os.path.dirname(choix[0])
+
+    def retirer():
+        for i in reversed(liste.curselection()):
+            liste.delete(i)
+            del fichiers[i]
+
+    def vider():
+        liste.delete(0, "end")
+        fichiers.clear()
+
+    boutons = ttk.Frame(cadre)
+    boutons.pack(fill="x")
+    ttk.Button(boutons, text="Ajouter des fichiers…", command=ajouter).pack(side="left")
+    ttk.Button(boutons, text="Retirer la sélection", command=retirer).pack(side="left", padx=6)
+    ttk.Button(boutons, text="Vider la liste", command=vider).pack(side="left")
+
+    options = ttk.LabelFrame(cadre, text="Conversion", padding=8)
+    options.pack(fill="x", pady=8)
+
+    ttk.Label(options, text="Format de sortie :").grid(row=0, column=0, sticky="w")
+    choix_format = tk.StringVar(value="albd7 (BC7)")
+    ttk.Combobox(options, textvariable=choix_format, values=list(FORMATS),
+                 state="readonly", width=24).grid(row=0, column=1, sticky="w", padx=6)
+
+    avec_json = tk.BooleanVar(value=True)
+    case_json = ttk.Checkbutton(options, text="Créer aussi le fichier .PNG.DDS.json",
+                                variable=avec_json)
+    case_json.grid(row=1, column=0, columnspan=2, sticky="w", pady=2)
+
+    ttk.Label(options, text="Albedo transparent (json) :").grid(row=2, column=0, sticky="w")
+    choix_transp = tk.StringVar(value="auto")
+    liste_transp = ttk.Combobox(options, textvariable=choix_transp, values=["auto", "oui", "non"],
+                                state="readonly", width=8)
+    liste_transp.grid(row=2, column=1, sticky="w", padx=6)
+
+    def maj_options(*_):
+        type_tex = FORMATS[choix_format.get()][0]
+        # Pas de json pour une conversion vers PNG ; la transparence ne concerne que les albedo
+        case_json.config(state="disabled" if type_tex == "png" else "normal")
+        liste_transp.config(state="readonly" if type_tex == "albd" else "disabled")
+
+    choix_format.trace_add("write", maj_options)
+    maj_options()
+
+    ecraser = tk.BooleanVar(value=False)
+    ttk.Checkbutton(options, text="Écraser les fichiers existants",
+                    variable=ecraser).grid(row=3, column=0, columnspan=2, sticky="w", pady=2)
+
+    ttk.Label(options, text="Dossier de sortie (vide = dossier d'origine) :").grid(
+        row=4, column=0, columnspan=2, sticky="w", pady=(6, 0))
+    dossier_sortie = tk.StringVar(value="")
+    ligne_dossier = ttk.Frame(options)
+    ligne_dossier.grid(row=5, column=0, columnspan=3, sticky="we")
+    ttk.Entry(ligne_dossier, textvariable=dossier_sortie, width=60).pack(
+        side="left", fill="x", expand=True)
+
+    def choisir_dossier():
+        choix = selection_systeme(ARGS_DOSSIER, dossier_sortie.get() or dernier["dossier"])
+        if choix is None:  # zenity indisponible : sélecteur de secours
+            d = filedialog.askdirectory(title="Choisir le dossier de sortie")
+            choix = [d] if d else []
+        if choix:
+            dossier_sortie.set(choix[0])
+            dernier["dossier"] = choix[0]
+
+    ttk.Button(ligne_dossier, text="Parcourir…", command=choisir_dossier).pack(side="left", padx=4)
+    ttk.Button(ligne_dossier, text="Vider", command=lambda: dossier_sortie.set("")).pack(side="left")
+
+    livree = ttk.LabelFrame(cadre, text="Livrée (layout.json)", padding=8)
+    livree.pack(fill="x", pady=(0, 8))
+    ttk.Label(livree, text="Dossier racine de la livrée (celui qui contient manifest.json) :").pack(anchor="w")
+    racine_livree = tk.StringVar(value="")
+    ligne_racine = ttk.Frame(livree)
+    ligne_racine.pack(fill="x")
+    ttk.Entry(ligne_racine, textvariable=racine_livree, width=60).pack(
+        side="left", fill="x", expand=True)
+
+    def choisir_racine():
+        choix = selection_systeme(ARGS_RACINE, racine_livree.get() or dernier["dossier"])
+        if choix is None:  # zenity indisponible : sélecteur de secours
+            d = filedialog.askdirectory(title="Choisir le dossier racine de la livrée")
+            choix = [d] if d else []
+        if choix:
+            racine_livree.set(choix[0])
+            dernier["dossier"] = choix[0]
+
+    ttk.Button(ligne_racine, text="Parcourir…", command=choisir_racine).pack(side="left", padx=4)
+    ttk.Button(ligne_racine, text="Vider", command=lambda: racine_livree.set("")).pack(side="left")
+    layout_apres = tk.BooleanVar(value=False)
+    ttk.Checkbutton(livree, text="Régénérer le layout.json après la conversion",
+                    variable=layout_apres).pack(anchor="w", pady=2)
+    bouton_layout = ttk.Button(livree, text="Régénérer le layout.json maintenant")
+    bouton_layout.pack(anchor="w")
+
+    bouton_go = ttk.Button(cadre, text="Convertir")
+    bouton_go.pack(pady=4)
+
+    zone_log = ttk.Frame(cadre)
+    zone_log.pack(fill="both", expand=True)
+    journal = tk.Text(zone_log, height=10, state="disabled")
+    barre2 = ttk.Scrollbar(zone_log, command=journal.yview)
+    journal.config(yscrollcommand=barre2.set)
+    journal.pack(side="left", fill="both", expand=True)
+    barre2.pack(side="right", fill="y")
+
+    def ecrire_journal(texte):
+        journal.config(state="normal")
+        journal.insert("end", texte + "\n")
+        journal.see("end")
+        journal.config(state="disabled")
+
+    def lire_messages():
+        try:
+            while True:
+                m = messages.get_nowait()
+                if m is None:
+                    bouton_go.config(state="normal")
+                    bouton_layout.config(state="normal")
+                else:
+                    ecrire_journal(m)
+        except queue.Empty:
+            pass
+        fenetre.after(100, lire_messages)
+
+    def travail(liste_fichiers, nom_format, json_on, transp, ecr, dossier, racine):
+        executer_conversions(liste_fichiers, nom_format, json_on, transp, ecr,
+                             dossier, racine, messages.put)
+        messages.put(None)
+
+    def lancer():
+        if not fichiers:
+            ecrire_journal("Ajoute d'abord des fichiers.")
+            return
+        racine = racine_livree.get().strip() if layout_apres.get() else ""
+        if layout_apres.get() and not racine:
+            ecrire_journal("Indique le dossier racine de la livrée, ou décoche la régénération du layout.json.")
+            return
+        bouton_go.config(state="disabled")
+        bouton_layout.config(state="disabled")
+        threading.Thread(
+            target=travail,
+            args=(list(fichiers), choix_format.get(), avec_json.get(),
+                  choix_transp.get(), ecraser.get(), dossier_sortie.get().strip(), racine),
+            daemon=True,
+        ).start()
+
+    def lancer_layout():
+        racine = racine_livree.get().strip()
+        if not racine:
+            ecrire_journal("Indique d'abord le dossier racine de la livrée.")
+            return
+        bouton_go.config(state="disabled")
+        bouton_layout.config(state="disabled")
+
+        def tache():
+            try:
+                regenerer_layout(racine, messages.put)
+            except Exception as e:
+                messages.put("ERREUR layout.json : " + str(e))
+            messages.put(None)
+
+        threading.Thread(target=tache, daemon=True).start()
+
+    bouton_go.config(command=lancer)
+    bouton_layout.config(command=lancer_layout)
+    if not os.path.exists(COMPRESSONATOR):
+        ecrire_journal("Attention : Compressonator est introuvable (" + COMPRESSONATOR + ").")
+        ecrire_journal("Seul le format norm et la conversion DDS vers PNG fonctionneront.")
+    lire_messages()
+    fenetre.mainloop()
+
+
+# ----------------------------------------------------------------------
+# Fenêtre GTK (reprend automatiquement le thème de Linux Mint)
+# ----------------------------------------------------------------------
+def lancer_fenetre_gtk():
+    import gi
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
+
+    GLib.set_prgname(NOM_LANCEUR)
+    GLib.set_application_name("Convertisseur DDS")
+    Gdk.set_program_class(CLASSE_FENETRE)
+
+    def pixbuf_icone(taille):
+        tampon = io.BytesIO()
+        creer_icone(taille).save(tampon, "PNG")
+        chargeur = GdkPixbuf.PixbufLoader.new_with_type("png")
+        chargeur.write(tampon.getvalue())
+        chargeur.close()
+        return chargeur.get_pixbuf()
+
+    class Fenetre(Gtk.Window):
+        def __init__(self):
+            super().__init__(title="Convertisseur PNG <-> DDS (MSFS 2020)")
+            try:
+                hauteur = min(820, max(520, Gdk.Screen.get_default().get_height() - 120))
+            except Exception:
+                hauteur = 760
+            self.set_default_size(920, hauteur)
+            self.dernier = ""
+            try:
+                Gtk.Window.set_default_icon_list([pixbuf_icone(t) for t in (256, 64, 32)])
+            except Exception:
+                pass  # l'icône est purement décorative
+
+            principal = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+            principal.set_border_width(14)
+            defilement = Gtk.ScrolledWindow()
+            defilement.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            defilement.add(principal)
+            self.add(defilement)
+
+            # En-tête : icône et titre
+            entete = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+            try:
+                entete.pack_start(Gtk.Image.new_from_pixbuf(pixbuf_icone(56)), False, False, 0)
+            except Exception:
+                pass
+            titre = Gtk.Label(xalign=0)
+            titre.set_markup(
+                "<span size='x-large' weight='bold'>Convertisseur PNG ⇄ DDS</span>\n"
+                "<span alpha='70%'>Textures de livrées pour MSFS 2020 · par iky_tg</span>")
+            entete.pack_start(titre, True, True, 0)
+            principal.pack_start(entete, False, False, 0)
+
+            # Liste des fichiers
+            boite_fichiers = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            self.magasin = Gtk.ListStore(str)
+            self.vue = Gtk.TreeView(model=self.magasin)
+            self.vue.set_headers_visible(False)
+            rendu = Gtk.CellRendererText()
+            rendu.set_property("ellipsize", Pango.EllipsizeMode.MIDDLE)
+            self.vue.append_column(Gtk.TreeViewColumn("Fichier", rendu, text=0))
+            self.vue.get_selection().set_mode(Gtk.SelectionMode.MULTIPLE)
+            defil = Gtk.ScrolledWindow()
+            defil.set_shadow_type(Gtk.ShadowType.IN)
+            defil.set_min_content_height(100)
+            defil.add(self.vue)
+            boite_fichiers.pack_start(defil, True, True, 0)
+            boutons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            for texte, action in (("Ajouter des fichiers…", self.ajouter),
+                                  ("Retirer la sélection", self.retirer),
+                                  ("Vider la liste", self.vider)):
+                b = Gtk.Button(label=texte)
+                b.connect("clicked", action)
+                boutons.pack_start(b, False, False, 0)
+            boite_fichiers.pack_start(boutons, False, False, 0)
+            principal.pack_start(
+                self.cadre("Fichiers à convertir (PNG ou DDS)", boite_fichiers), True, True, 0)
+
+            # Conversion (à gauche) et livrée (à droite) côte à côte pour gagner de la hauteur
+            rangee = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+
+            # Options de conversion
+            grille = Gtk.Grid(column_spacing=10, row_spacing=8)
+            grille.attach(Gtk.Label(label="Format de sortie :", xalign=0), 0, 0, 1, 1)
+            self.format = Gtk.ComboBoxText()
+            for nom in FORMATS:
+                self.format.append_text(nom)
+            self.format.set_active(list(FORMATS).index("albd7 (BC7)"))
+            self.format.set_halign(Gtk.Align.START)
+            grille.attach(self.format, 1, 0, 1, 1)
+            self.case_json = Gtk.CheckButton(label="Créer aussi le fichier .PNG.DDS.json")
+            self.case_json.set_active(True)
+            grille.attach(self.case_json, 0, 1, 2, 1)
+            grille.attach(Gtk.Label(label="Albedo transparent (json) :", xalign=0), 0, 2, 1, 1)
+            self.transp = Gtk.ComboBoxText()
+            for valeur in ("auto", "oui", "non"):
+                self.transp.append_text(valeur)
+            self.transp.set_active(0)
+            self.transp.set_halign(Gtk.Align.START)
+            grille.attach(self.transp, 1, 2, 1, 1)
+            self.ecraser = Gtk.CheckButton(label="Écraser les fichiers existants")
+            grille.attach(self.ecraser, 0, 3, 2, 1)
+            grille.attach(Gtk.Label(
+                label="Dossier de sortie (vide = dossier d'origine) :", xalign=0), 0, 4, 2, 1)
+            ligne, self.dossier = self.ligne_dossier("Choisir le dossier de sortie")
+            grille.attach(ligne, 0, 5, 2, 1)
+            self.case_mips = Gtk.CheckButton(
+                label="Norm : mipmaps comme les originaux (moyenne simple)")
+            self.case_mips.set_active(REGLAGES["mips_norm_simples"])
+            self.case_mips.set_tooltip_text(
+                "Coché : mipmaps calculées comme celles des norm d'origine du Quasar.\n"
+                "Décoché : normales renormalisées à chaque réduction (relief fin plus marqué de loin).")
+            self.case_mips.connect(
+                "toggled", lambda b: REGLAGES.__setitem__("mips_norm_simples", b.get_active()))
+            grille.attach(self.case_mips, 0, 6, 2, 1)
+            rangee.pack_start(self.cadre("Conversion", grille), True, True, 0)
+            self.format.connect("changed", self.maj_options)
+
+            # Livrée (layout.json)
+            boite_livree = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            etiquette_racine = Gtk.Label(
+                label="Dossier racine de la livrée (celui qui contient manifest.json) :",
+                xalign=0)
+            etiquette_racine.set_line_wrap(True)
+            boite_livree.pack_start(etiquette_racine, False, False, 0)
+            ligne2, self.racine = self.ligne_dossier("Choisir le dossier racine de la livrée")
+            boite_livree.pack_start(ligne2, False, False, 0)
+            self.layout_apres = Gtk.CheckButton(
+                label="Régénérer le layout.json après la conversion")
+            boite_livree.pack_start(self.layout_apres, False, False, 0)
+            self.bouton_layout = Gtk.Button(label="Régénérer le layout.json maintenant")
+            self.bouton_layout.set_halign(Gtk.Align.START)
+            self.bouton_layout.connect("clicked", self.lancer_layout)
+            boite_livree.pack_start(self.bouton_layout, False, False, 0)
+            rangee.pack_start(self.cadre("Livrée (layout.json)", boite_livree), True, True, 0)
+            principal.pack_start(rangee, False, False, 0)
+
+            # Bouton principal
+            ligne_go = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            ligne_go.set_halign(Gtk.Align.CENTER)
+            self.bouton_go = Gtk.Button(label="Convertir")
+            self.bouton_go.get_style_context().add_class("suggested-action")
+            self.bouton_go.set_size_request(180, -1)
+            self.bouton_go.connect("clicked", self.lancer)
+            self.spinner = Gtk.Spinner()
+            ligne_go.pack_start(self.bouton_go, False, False, 0)
+            ligne_go.pack_start(self.spinner, False, False, 0)
+            principal.pack_start(ligne_go, False, False, 0)
+
+            # Journal
+            self.journal = Gtk.TextView()
+            self.journal.set_editable(False)
+            self.journal.set_cursor_visible(False)
+            self.journal.set_monospace(True)
+            self.journal.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+            self.journal.set_left_margin(6)
+            self.journal.set_right_margin(6)
+            defil2 = Gtk.ScrolledWindow()
+            defil2.set_shadow_type(Gtk.ShadowType.IN)
+            defil2.set_min_content_height(120)
+            defil2.add(self.journal)
+            principal.pack_start(self.cadre("Journal", defil2), True, True, 0)
+
+            self.maj_options()
+            if not os.path.exists(COMPRESSONATOR):
+                self.ecrire_journal("Attention : Compressonator est introuvable ("
+                                    + COMPRESSONATOR + ").")
+                self.ecrire_journal("Seul le format norm et la conversion DDS vers PNG fonctionneront.")
+
+        # --- Petits outils d'assemblage -------------------------------
+        @staticmethod
+        def cadre(titre, contenu):
+            cadre = Gtk.Frame()
+            cadre.set_label_widget(Gtk.Label(use_markup=True, label="<b>" + titre + "</b>"))
+            contenu.set_border_width(10)
+            cadre.add(contenu)
+            return cadre
+
+        def ligne_dossier(self, titre):
+            boite = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            boite.set_hexpand(True)
+            champ = Gtk.Entry()
+            champ.set_hexpand(True)
+            parcourir = Gtk.Button(label="Parcourir…")
+            parcourir.connect("clicked", lambda _b: self.choisir_dossier(champ, titre))
+            vider = Gtk.Button(label="Vider")
+            vider.connect("clicked", lambda _b: champ.set_text(""))
+            boite.pack_start(champ, True, True, 0)
+            boite.pack_start(parcourir, False, False, 0)
+            boite.pack_start(vider, False, False, 0)
+            return boite, champ
+
+        # --- Sélecteurs de fichiers (ceux de Mint) ---------------------
+        def choisir(self, titre, action, libelle, multiple=False, filtre=False, depart=""):
+            dialogue = Gtk.FileChooserNative.new(titre, self, action, libelle, "Annuler")
+            if multiple:
+                dialogue.set_select_multiple(True)
+            if filtre:
+                f = Gtk.FileFilter()
+                f.set_name("Textures (png, dds)")
+                for motif in ("*.png", "*.PNG", "*.dds", "*.DDS"):
+                    f.add_pattern(motif)
+                dialogue.add_filter(f)
+                g = Gtk.FileFilter()
+                g.set_name("Tous les fichiers")
+                g.add_pattern("*")
+                dialogue.add_filter(g)
+            dossier = depart if depart and os.path.isdir(depart) else self.dernier
+            if dossier and os.path.isdir(dossier):
+                dialogue.set_current_folder(dossier)
+            resultat = []
+            if dialogue.run() == Gtk.ResponseType.ACCEPT:
+                resultat = list(dialogue.get_filenames())
+            dialogue.destroy()
+            return resultat
+
+        def choisir_dossier(self, champ, titre):
+            chemins = self.choisir(titre, Gtk.FileChooserAction.SELECT_FOLDER, "Choisir",
+                                   depart=champ.get_text().strip())
+            if chemins:
+                champ.set_text(chemins[0])
+                self.dernier = chemins[0]
+
+        # --- Liste de fichiers -----------------------------------------
+        def ajouter(self, _bouton):
+            chemins = self.choisir("Choisir des fichiers", Gtk.FileChooserAction.OPEN,
+                                   "Ouvrir", multiple=True, filtre=True)
+            existants = {ligne[0] for ligne in self.magasin}
+            for c in chemins:
+                if c not in existants:
+                    self.magasin.append([c])
+            if chemins:
+                self.dernier = os.path.dirname(chemins[0])
+
+        def retirer(self, _bouton):
+            modele, chemins = self.vue.get_selection().get_selected_rows()
+            references = [Gtk.TreeRowReference.new(modele, p) for p in chemins]
+            for ref in references:
+                self.magasin.remove(self.magasin.get_iter(ref.get_path()))
+
+        def vider(self, _bouton):
+            self.magasin.clear()
+
+        # --- Options et journal ----------------------------------------
+        def maj_options(self, *_):
+            type_tex = FORMATS[self.format.get_active_text()][0]
+            # Pas de json pour une conversion vers PNG ; la transparence ne concerne que les albedo
+            self.case_json.set_sensitive(type_tex != "png")
+            self.transp.set_sensitive(type_tex == "albd")
+            self.case_mips.set_sensitive(type_tex == "norm")
+
+        def ecrire_journal(self, texte):
+            tampon = self.journal.get_buffer()
+            tampon.insert(tampon.get_end_iter(), texte + "\n")
+            marque = tampon.create_mark(None, tampon.get_end_iter(), False)
+            self.journal.scroll_to_mark(marque, 0.0, False, 0.0, 0.0)
+            tampon.delete_mark(marque)
+            return False
+
+        def log_thread(self, texte):
+            GLib.idle_add(self.ecrire_journal, texte)
+
+        def occupe(self, oui):
+            self.bouton_go.set_sensitive(not oui)
+            self.bouton_layout.set_sensitive(not oui)
+            if oui:
+                self.spinner.start()
+            else:
+                self.spinner.stop()
+            return False
+
+        # --- Actions ---------------------------------------------------
+        def lancer(self, _bouton):
+            fichiers = [ligne[0] for ligne in self.magasin]
+            if not fichiers:
+                self.ecrire_journal("Ajoute d'abord des fichiers.")
+                return
+            apres = self.layout_apres.get_active()
+            racine = self.racine.get_text().strip()
+            if apres and not racine:
+                self.ecrire_journal("Indique le dossier racine de la livrée, "
+                                    "ou décoche la régénération du layout.json.")
+                return
+            parametres = (fichiers, self.format.get_active_text(),
+                          self.case_json.get_active(), self.transp.get_active_text(),
+                          self.ecraser.get_active(), self.dossier.get_text().strip(),
+                          racine if apres else "")
+            self.occupe(True)
+
+            def tache():
+                try:
+                    executer_conversions(*parametres, self.log_thread)
+                except Exception as e:
+                    self.log_thread("ERREUR : " + str(e))
+                finally:
+                    GLib.idle_add(self.occupe, False)
+
+            threading.Thread(target=tache, daemon=True).start()
+
+        def lancer_layout(self, _bouton):
+            racine = self.racine.get_text().strip()
+            if not racine:
+                self.ecrire_journal("Indique d'abord le dossier racine de la livrée.")
+                return
+            self.occupe(True)
+
+            def tache():
+                try:
+                    regenerer_layout(racine, self.log_thread)
+                except Exception as e:
+                    self.log_thread("ERREUR layout.json : " + str(e))
+                finally:
+                    GLib.idle_add(self.occupe, False)
+
+            threading.Thread(target=tache, daemon=True).start()
+
+    fenetre = Fenetre()
+    fenetre.connect("destroy", Gtk.main_quit)
+    fenetre.show_all()
+    Gtk.main()
+
+
+def lancer_fenetre():
+    # Interface GTK (thème de Mint) par défaut ; interface Tk avec --tk ou si GTK est absent.
+    if "--tk" not in sys.argv:
+        try:
+            import gi
+            gi.require_version("Gtk", "3.0")
+            from gi.repository import Gtk  # noqa: F401
+        except Exception:
+            print("GTK est indisponible : utilisation de l'interface Tk.")
+            return lancer_fenetre_tk()
+        return lancer_fenetre_gtk()
+    return lancer_fenetre_tk()
+
+
+if __name__ == "__main__":
+    if "--installer-lanceur" in sys.argv:
+        installer_lanceur()
+    elif "--retirer-lanceur" in sys.argv:
+        retirer_lanceur()
+    else:
+        lancer_fenetre()
