@@ -161,6 +161,10 @@ ANGLAIS = {
     "Téléchargements sont réutilisés, sinon ils sont téléchargés.</span>":
         "<span alpha='70%'>Your password will be asked. The .deb files already in your "
         "Downloads folder are reused, otherwise they are downloaded.</span>",
+    "Ton mot de passe sera demandé. Les fichiers .deb déjà présents dans "
+    "Téléchargements sont réutilisés, sinon ils sont téléchargés.":
+        "Your password will be asked. The .deb files already in your "
+        "Downloads folder are reused, otherwise they are downloaded.",
     "Lanceur dans le menu des applications": "Launcher in the applications menu",
     "Créer le lanceur": "Create launcher",
     "Supprimer le lanceur": "Remove launcher",
@@ -932,10 +936,18 @@ def lancer_fenetre_tk():
     cadre = ttk.Frame(fenetre, padding=10)
     cadre.pack(fill="both", expand=True)
 
-    ttk.Label(cadre, text=_("Fichiers à convertir (PNG ou DDS) :")).pack(anchor="w")
-    zone_liste = ttk.Frame(cadre)
+    # Deux onglets : Conversion et Paramètres ; le journal reste en dessous, commun aux deux
+    onglets = ttk.Notebook(cadre)
+    onglets.pack(fill="both", expand=True)
+    page_conv = ttk.Frame(onglets, padding=8)
+    page_param = ttk.Frame(onglets, padding=8)
+    onglets.add(page_conv, text="Conversion")
+    onglets.add(page_param, text=_("Paramètres"))
+
+    ttk.Label(page_conv, text=_("Fichiers à convertir (PNG ou DDS) :")).pack(anchor="w")
+    zone_liste = ttk.Frame(page_conv)
     zone_liste.pack(fill="both", expand=True, pady=4)
-    liste = tk.Listbox(zone_liste, selectmode="extended", height=8)
+    liste = tk.Listbox(zone_liste, selectmode="extended", height=6)
     barre = ttk.Scrollbar(zone_liste, command=liste.yview)
     liste.config(yscrollcommand=barre.set)
     liste.pack(side="left", fill="both", expand=True)
@@ -964,13 +976,13 @@ def lancer_fenetre_tk():
         liste.delete(0, "end")
         fichiers.clear()
 
-    boutons = ttk.Frame(cadre)
+    boutons = ttk.Frame(page_conv)
     boutons.pack(fill="x")
     ttk.Button(boutons, text=_("Ajouter des fichiers…"), command=ajouter).pack(side="left")
     ttk.Button(boutons, text=_("Retirer la sélection"), command=retirer).pack(side="left", padx=6)
     ttk.Button(boutons, text=_("Vider la liste"), command=vider).pack(side="left")
 
-    options = ttk.LabelFrame(cadre, text="Conversion", padding=8)
+    options = ttk.LabelFrame(page_conv, text="Conversion", padding=8)
     options.pack(fill="x", pady=8)
 
     ttk.Label(options, text=_("Format de sortie :")).grid(row=0, column=0, sticky="w")
@@ -1024,7 +1036,7 @@ def lancer_fenetre_tk():
     ttk.Button(ligne_dossier, text=_("Parcourir…"), command=choisir_dossier).pack(side="left", padx=4)
     ttk.Button(ligne_dossier, text=_("Vider"), command=lambda: dossier_sortie.set("")).pack(side="left")
 
-    livree = ttk.LabelFrame(cadre, text=_("Livrée (layout.json)"), padding=8)
+    livree = ttk.LabelFrame(page_conv, text=_("Livrée (layout.json)"), padding=8)
     livree.pack(fill="x", pady=(0, 8))
     ttk.Label(livree, text=_("Dossier racine de la livrée (celui qui contient manifest.json) :")).pack(anchor="w")
     racine_livree = tk.StringVar(value="")
@@ -1050,11 +1062,76 @@ def lancer_fenetre_tk():
     bouton_layout = ttk.Button(livree, text=_("Régénérer le layout.json maintenant"))
     bouton_layout.pack(anchor="w")
 
-    bouton_go = ttk.Button(cadre, text=_("Convertir"))
+    bouton_go = ttk.Button(page_conv, text=_("Convertir"))
     bouton_go.pack(pady=4)
 
+    # Onglet Paramètres : dépendances
+    cadre_dep = ttk.LabelFrame(page_param, text=_("Dépendances"), padding=8)
+    cadre_dep.pack(fill="x")
+    zone_etat = ttk.Frame(cadre_dep)
+    zone_etat.pack(fill="x")
+    boutons_dep = ttk.Frame(cadre_dep)
+    boutons_dep.pack(fill="x", pady=(6, 0))
+    ttk.Label(cadre_dep, wraplength=680, text=_(
+        "Ton mot de passe sera demandé. Les fichiers .deb déjà présents dans "
+        "Téléchargements sont réutilisés, sinon ils sont téléchargés.")).pack(anchor="w", pady=(6, 0))
+
+    # Onglet Paramètres : lanceur
+    cadre_lanceur = ttk.LabelFrame(page_param, text=_("Lanceur dans le menu des applications"),
+                                   padding=8)
+    cadre_lanceur.pack(fill="x", pady=(10, 0))
+    etat_lanceur = ttk.Label(cadre_lanceur, wraplength=680, justify="left")
+    etat_lanceur.pack(anchor="w")
+    boutons_lanceur = ttk.Frame(cadre_lanceur)
+    boutons_lanceur.pack(fill="x", pady=(6, 0))
+
+    def maj_parametres():
+        for enfant in zone_etat.winfo_children():
+            enfant.destroy()
+        for nom, ok in etat_dependances():
+            texte = ("✔  " + nom) if ok else ("✘  " + nom + _(" (manquant)"))
+            tk.Label(zone_etat, text=texte, anchor="w",
+                     fg="#2a8a2a" if ok else "#cc2222").pack(anchor="w")
+        cible = lanceur_installe()
+        if cible is None:
+            texte = _("Aucun lanceur dans le menu.")
+        elif cible == os.path.abspath(__file__):
+            texte = _("✔  Lanceur présent dans le menu (chercher « Convertisseur »).")
+        else:
+            texte = (_("Attention : le lanceur pointe vers un autre emplacement :\n") + cible
+                     + _("\nClique sur « Créer le lanceur » pour le mettre à jour."))
+        etat_lanceur.config(text=texte)
+
+    def lancer_installation():
+        for b in (bouton_go, bouton_layout, bouton_installer):
+            b.config(state="disabled")
+
+        def tache():
+            try:
+                installer_dependances(messages.put)
+            finally:
+                messages.put(None)
+
+        threading.Thread(target=tache, daemon=True).start()
+
+    def action_lanceur(fonction):
+        try:
+            fonction(ecrire_journal)
+        except Exception as e:
+            ecrire_journal(_("ERREUR lanceur : ") + str(e))
+        maj_parametres()
+
+    ttk.Button(boutons_dep, text=_("Vérifier"), command=lambda: maj_parametres()).pack(side="left")
+    bouton_installer = ttk.Button(boutons_dep, text=_("Installer ce qui manque"),
+                                  command=lambda: lancer_installation())
+    bouton_installer.pack(side="left", padx=6)
+    ttk.Button(boutons_lanceur, text=_("Créer le lanceur"),
+               command=lambda: action_lanceur(installer_lanceur)).pack(side="left")
+    ttk.Button(boutons_lanceur, text=_("Supprimer le lanceur"),
+               command=lambda: action_lanceur(retirer_lanceur)).pack(side="left", padx=6)
+
     zone_log = ttk.Frame(cadre)
-    zone_log.pack(fill="both", expand=True)
+    zone_log.pack(fill="both", expand=True, pady=(8, 0))
     journal = tk.Text(zone_log, height=10, state="disabled")
     barre2 = ttk.Scrollbar(zone_log, command=journal.yview)
     journal.config(yscrollcommand=barre2.set)
@@ -1072,8 +1149,9 @@ def lancer_fenetre_tk():
             while True:
                 m = messages.get_nowait()
                 if m is None:
-                    bouton_go.config(state="normal")
-                    bouton_layout.config(state="normal")
+                    for b in (bouton_go, bouton_layout, bouton_installer):
+                        b.config(state="normal")
+                    maj_parametres()
                 else:
                     ecrire_journal(m)
         except queue.Empty:
@@ -1093,8 +1171,8 @@ def lancer_fenetre_tk():
         if layout_apres.get() and not racine:
             ecrire_journal(_("Indique le dossier racine de la livrée, ou décoche la régénération du layout.json."))
             return
-        bouton_go.config(state="disabled")
-        bouton_layout.config(state="disabled")
+        for b in (bouton_go, bouton_layout, bouton_installer):
+            b.config(state="disabled")
         threading.Thread(
             target=travail,
             args=(list(fichiers), noms_formats[choix_format.get()], avec_json.get(),
@@ -1107,8 +1185,8 @@ def lancer_fenetre_tk():
         if not racine:
             ecrire_journal(_("Indique d'abord le dossier racine de la livrée."))
             return
-        bouton_go.config(state="disabled")
-        bouton_layout.config(state="disabled")
+        for b in (bouton_go, bouton_layout, bouton_installer):
+            b.config(state="disabled")
 
         def tache():
             try:
@@ -1124,6 +1202,8 @@ def lancer_fenetre_tk():
     if not os.path.exists(COMPRESSONATOR):
         ecrire_journal(_("Attention : Compressonator est introuvable (") + COMPRESSONATOR + ").")
         ecrire_journal(_("Seul le format norm et la conversion DDS vers PNG fonctionneront."))
+        ecrire_journal(_("Onglet Paramètres : bouton « Installer ce qui manque »."))
+    maj_parametres()
     lire_messages()
     fenetre.mainloop()
 
