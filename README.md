@@ -55,7 +55,10 @@ python3 convertisseur_dds.py
 
 ## État
 
-Validé dans MSFS 2020 (Proton) : norm (BC5S), albd1, comp en BC1. Voir `CONTEXT.md` pour le détail des tests et ce qu'il reste à faire (MSFS 2024, version Windows).
+Les livrées DDS produites par l'outil fonctionnent aussi dans **MSFS 2024** pour les avions venus de 2020 (testé avec le Quasar). Les avions natifs 2024 demandent des textures KTX2, pas encore gérées.
+
+
+Validé dans MSFS 2020 (Proton) : norm (BC5S), albd1, comp en BC1. Voir `CONTEXT.md` pour le détail des tests et ce qu'il reste à faire (sortie KTX2 pour les avions natifs MSFS 2024, version Windows).
 
 ## Licence
 
