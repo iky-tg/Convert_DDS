@@ -30,7 +30,7 @@ Validé en jeu : norm, albd1, comp BC1, json, layout. Interface GTK finie et app
 2. MSFS 2024 (l'utilisateur possède maintenant 2024, Steam/Proton, Community = /mnt/Commun/FS2024/Community) :
    - FAIT le 7 décembre 2026 : la livrée Stelam du Quasar (DDS + json produits par l'outil) fonctionne telle quelle dans MSFS 2024 (avion « legacy » 2020).
    - Recherche : les avions natifs ou « hybrides » 2024 demandent des textures .KTX2 (normalement compilées par le SDK 2024 sous Windows) ; un KTX2 Asobo contiendrait les mêmes blocs BC1/BC7 avec des métadonnées Asobo (ASOBO_flags, ASOBOtexversion, KTXwriter ASOBO_FlightSim), parfois une supercompression « 65536 » non standard. Piste possible : sortie KTX2 dans l'outil ; MISE DE CÔTÉ le 7 décembre 2026 (projet jugé ambitieux, l'utilisateur y réfléchit).
-3. Voir si on peut en faire une version Windows.
+3. Version Windows : jugée réalisable le 7 décembre 2026. Décisions : un seul fichier qui détecte le système ; interface Tk sous Windows (GTK trop compliqué) ; Compressonator Windows (compressonatorcli-4.6.0-win64.zip, sans problème OpenEXR), lancé sans /bin/bash ; onglet Paramètres adapté (pas d'apt/pkexec) ; raccourci menu Démarrer à la place du .desktop ; distribution en .exe avec PyInstaller (choix de l'utilisateur : pas d'installation de Python pour les utilisateurs), à fabriquer sous Windows 11 (dual boot) ou par GitHub Actions. Tests possibles sur le Windows 11 de l'utilisateur, y compris dans MSFS.
 
 Test à faire hors jeu : bouton « Installer ce qui manque » sur une machine où il manque quelque chose (adresses Ubuntu des .deb OpenEXR non vérifiées).
 
