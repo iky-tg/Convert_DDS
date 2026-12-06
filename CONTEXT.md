@@ -27,6 +27,7 @@ Un seul fichier `convertisseur_dds.py` : conversions, `executer_conversions` com
 Validé en jeu : norm, albd1, comp BC1, json, layout. Interface GTK finie et appréciée.
 
 ## 7. Reste à faire (dans l'ordre)
+0. **PRIORITÉ** : ajouter un onglet « Paramètres » dans l'outil, qui permet d'installer les dépendances (paquets apt, Compressonator CLI et ses bibliothèques OpenEXR) et de créer ou supprimer le lanceur dans le menu.
 1. Ajouter une version anglaise dans l'outil (langue affichée selon le système).
 2. Déterminer si l'outil peut fonctionner avec MSFS 2024 (non testable : l'utilisateur ne possède pas 2024, recherche documentaire).
 3. Voir si on peut en faire une version Windows.
@@ -34,4 +35,4 @@ Validé en jeu : norm, albd1, comp BC1, json, layout. Interface GTK finie et app
 Tests encore à faire en MSFS 2020 : albd7 (BC7), albd3, comp/emis en BC7, emis, DDS vers PNG pour BC1/BC3/BC7, textures 4096, lots, lanceur de menu, option mipmaps norm avec/sans.
 
 ## 8. Reprendre dans une nouvelle conversation
-Dire : « Je reprends le projet Convert DDS (~/Projets/Convert_DDS), lis CONTEXT.md, on attaque l'action n°1 de la section 7. » Joindre `convertisseur_dds.py` et CONTEXT.md.
+Dire : « Je reprends le projet Convert DDS (~/Projets/Convert_DDS), lis CONTEXT.md, on attaque l'action n°0 (onglet Paramètres) de la section 7. » Joindre `convertisseur_dds.py` et CONTEXT.md.
