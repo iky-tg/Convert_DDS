@@ -1,7 +1,7 @@
 MEMO - CONVERTISSEUR PNG <-> DDS POUR MSFS 2020 (Linux Mint 22.3)
 ==================================================================
 Fichier du programme : convertisseur_dds.py
-Mis à jour le 7 novembre 2026
+Mis à jour le 7 décembre 2026
 
 
 1. A QUOI SERT L'OUTIL
@@ -30,6 +30,11 @@ Noms de fichiers :
 
 2. INSTALLATION DEPUIS ZERO
 ---------------------------
+Méthode simple : installer python3-numpy et python3-pil, lancer l'outil,
+onglet "Paramètres", bouton "Installer ce qui manque" (le mot de passe est
+demandé une fois ; les .deb déjà présents dans Téléchargements sont
+réutilisés, sinon ils sont téléchargés). Méthode à la main ci-dessous.
+
 Etape A - Compressonator CLI (moteur pour BC1, BC3, BC7)
   Téléchargement : https://github.com/GPUOpen-Tools/compressonator/releases
   Fichier utilisé : compressonatorcli_linux_x86_64_4.6.0.deb
@@ -63,8 +68,10 @@ Etape D - Le programme
       python3 convertisseur_dds.py
 
 
-3. LANCEUR DANS LE MENU DE MINT (avec icône)
---------------------------------------------
+3. LANCEUR DANS LE MENU DES APPLICATIONS (avec icône)
+----------------------------------------------------
+Le plus simple : onglet "Paramètres", boutons "Créer le lanceur" et
+"Supprimer le lanceur". Sinon, en ligne de commande :
 Installer (une seule fois, depuis le dossier où le script restera) :
       python3 convertisseur_dds.py --installer-lanceur
 Puis chercher "Convertisseur" dans le menu de Mint.

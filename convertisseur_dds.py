@@ -7,18 +7,21 @@ import io
 import json
 import os
 import queue
+import shlex
 import shutil
 import struct
 import subprocess
 import sys
 import tempfile
 import threading
+import urllib.request
 
 import numpy as np
 from PIL import Image, ImageDraw
 
 # Emplacement de Compressonator CLI (installé avec le paquet .deb)
-COMPRESSONATOR = "/usr/local/compressonator/compressonatorcli"
+DOSSIER_COMPRESSONATOR = "/usr/local/compressonator"
+COMPRESSONATOR = DOSSIER_COMPRESSONATOR + "/compressonatorcli"
 
 # Nom affiché -> (type de texture, codage)
 FORMATS = {
@@ -480,19 +483,35 @@ def chemins_lanceur():
             os.path.join(base, "icons", NOM_LANCEUR + ".png"))
 
 
-def installer_lanceur():
+def lanceur_installe():
+    # Renvoie le chemin du script vers lequel pointe le lanceur, ou None s'il n'existe pas.
+    fichier_desktop = chemins_lanceur()[0]
+    if not os.path.exists(fichier_desktop):
+        return None
+    try:
+        with open(fichier_desktop, encoding="utf-8") as f:
+            for ligne in f:
+                if ligne.startswith("Exec="):
+                    morceaux = shlex.split(ligne[5:].strip().replace("%%", "%"))
+                    return morceaux[1] if len(morceaux) > 1 else ""
+    except (OSError, ValueError):
+        pass
+    return ""
+
+
+def installer_lanceur(log=print, tk=False):
     script = os.path.abspath(__file__)
     for chemin in (script, sys.executable):
         if any(c in chemin for c in '"`$\\'):
-            print("Ce chemin contient un caractère non géré, déplace le script dans un dossier plus simple :")
-            print(chemin)
-            return
+            log("Ce chemin contient un caractère non géré, déplace le script dans un dossier plus simple :")
+            log(chemin)
+            return False
     fichier_desktop, fichier_icone = chemins_lanceur()
     os.makedirs(os.path.dirname(fichier_desktop), exist_ok=True)
     os.makedirs(os.path.dirname(fichier_icone), exist_ok=True)
     creer_icone(256).save(fichier_icone)
     exec_cmd = '"{}" "{}"'.format(sys.executable.replace("%", "%%"), script.replace("%", "%%"))
-    if "--tk" in sys.argv:
+    if tk:
         exec_cmd += " --tk"  # lanceur qui ouvre l'ancienne interface Tk
     contenu = (
         "[Desktop Entry]\n"
@@ -511,17 +530,154 @@ def installer_lanceur():
     if shutil.which("update-desktop-database"):
         subprocess.run(["update-desktop-database", os.path.dirname(fichier_desktop)],
                        capture_output=True)
-    print("Lanceur installé :", fichier_desktop)
-    print("Il pointe vers :", script)
-    print("Ne déplace plus ce script ensuite, sinon relance cette commande depuis son nouvel emplacement.")
+    log("Lanceur installé : " + fichier_desktop)
+    log("Il pointe vers : " + script)
+    log("Ne déplace plus ce script ensuite, sinon recrée le lanceur depuis son nouvel emplacement.")
+    return True
 
 
-def retirer_lanceur():
+def retirer_lanceur(log=print):
     for chemin in chemins_lanceur():
         if os.path.exists(chemin):
             os.remove(chemin)
-            print("Supprimé :", chemin)
-    print("Lanceur retiré.")
+            log("Supprimé : " + chemin)
+    log("Lanceur retiré.")
+
+
+# ----------------------------------------------------------------------
+# Dépendances : vérification et installation (onglet Paramètres)
+# ----------------------------------------------------------------------
+PAQUETS_APT = ["python3-numpy", "python3-pil", "python3-gi", "gir1.2-gtk-3.0",
+               "python3-tk", "zenity"]
+DEB_COMPRESSONATOR = ("compressonatorcli_linux_x86_64_4.6.0.deb", [
+    "https://github.com/GPUOpen-Tools/compressonator/releases/download/V4.6.0/"
+    "compressonatorcli_linux_x86_64_4.6.0.deb"])
+# Bibliothèques OpenEXR 2.5 d'Ubuntu 22.04, absentes de Mint 22 mais demandées par Compressonator
+DEB_EXR = [
+    ("libopenexr25_2.5.7-1_amd64.deb", [
+        "http://archive.ubuntu.com/ubuntu/pool/main/o/openexr/libopenexr25_2.5.7-1_amd64.deb",
+        "http://archive.ubuntu.com/ubuntu/pool/universe/o/openexr/libopenexr25_2.5.7-1_amd64.deb"]),
+    ("libilmbase25_2.5.7-2_amd64.deb", [
+        "http://archive.ubuntu.com/ubuntu/pool/main/i/ilmbase/libilmbase25_2.5.7-2_amd64.deb",
+        "http://archive.ubuntu.com/ubuntu/pool/universe/i/ilmbase/libilmbase25_2.5.7-2_amd64.deb"]),
+]
+DOSSIER_PKGLIBS = DOSSIER_COMPRESSONATOR + "/pkglibs"
+
+
+def paquet_installe(nom):
+    try:
+        res = subprocess.run(["dpkg-query", "-W", "-f=${Status}", nom],
+                             capture_output=True, text=True)
+    except OSError:
+        return False
+    return res.stdout.strip() == "install ok installed"
+
+
+def bibliotheques_exr_ok():
+    binaire = DOSSIER_COMPRESSONATOR + "/compressonatorcli-bin"
+    if not os.path.exists(binaire):
+        return False
+    env = dict(os.environ, LD_LIBRARY_PATH=DOSSIER_PKGLIBS)
+    try:
+        res = subprocess.run(["ldd", binaire], capture_output=True, text=True, env=env)
+    except OSError:
+        return False
+    return res.returncode == 0 and "not found" not in res.stdout
+
+
+def etat_dependances():
+    # Liste de (nom affiché, installé ?)
+    etat = [(p, paquet_installe(p)) for p in PAQUETS_APT]
+    etat.append(("Compressonator CLI 4.6.0", os.path.exists(COMPRESSONATOR)))
+    etat.append(("Bibliothèques OpenEXR 2.5 (pour Compressonator)", bibliotheques_exr_ok()))
+    return etat
+
+
+def dossiers_telechargements():
+    dossiers = []
+    try:
+        res = subprocess.run(["xdg-user-dir", "DOWNLOAD"], capture_output=True, text=True)
+        if res.returncode == 0 and res.stdout.strip():
+            dossiers.append(res.stdout.strip())
+    except OSError:
+        pass
+    for nom in ("~/Téléchargements", "~/Downloads"):
+        dossiers.append(os.path.expanduser(nom))
+    return [d for i, d in enumerate(dossiers) if os.path.isdir(d) and d not in dossiers[:i]]
+
+
+def obtenir_deb(nom, adresses, dossier_tmp, log):
+    # Utilise le .deb déjà présent dans Téléchargements, sinon le télécharge.
+    for dossier in dossiers_telechargements():
+        chemin = os.path.join(dossier, nom)
+        if os.path.isfile(chemin):
+            log("  Trouvé : " + chemin)
+            return chemin
+    dest = os.path.join(dossier_tmp, nom)
+    for adresse in adresses:
+        log("  Téléchargement : " + adresse)
+        try:
+            with urllib.request.urlopen(adresse, timeout=60) as rep, open(dest, "wb") as f:
+                shutil.copyfileobj(rep, f)
+            return dest
+        except Exception as e:
+            log("  Échec (" + str(e) + ")")
+    raise RuntimeError("impossible d'obtenir " + nom + ". Télécharge-le à la main dans "
+                       "ton dossier Téléchargements, puis relance l'installation.")
+
+
+def installer_dependances(log):
+    manquants = [p for p in PAQUETS_APT if not paquet_installe(p)]
+    besoin_cmp = not os.path.exists(COMPRESSONATOR)
+    besoin_exr = besoin_cmp or not bibliotheques_exr_ok()
+    if not (manquants or besoin_cmp or besoin_exr):
+        log("Tout est déjà installé.")
+        return
+    if shutil.which("pkexec") is None:
+        log("ERREUR : pkexec est introuvable, impossible de demander les droits administrateur.")
+        return
+    dossier_tmp = tempfile.mkdtemp(prefix="convert_dds_")
+    os.chmod(dossier_tmp, 0o755)  # apt doit pouvoir lire le .deb
+    try:
+        lignes = ["set -e", "export DEBIAN_FRONTEND=noninteractive"]
+        a_installer = list(manquants)
+        if manquants:
+            log("Paquets manquants : " + ", ".join(manquants))
+            lignes.append("apt-get update")
+        if besoin_cmp:
+            log("Compressonator CLI :")
+            a_installer.append(obtenir_deb(*DEB_COMPRESSONATOR, dossier_tmp, log))
+        if a_installer:
+            lignes.append("apt-get install -y " + " ".join(shlex.quote(p) for p in a_installer))
+        if besoin_exr:
+            log("Bibliothèques OpenEXR :")
+            extrait = os.path.join(dossier_tmp, "extrait_exr")
+            for nom, adresses in DEB_EXR:
+                deb = obtenir_deb(nom, adresses, dossier_tmp, log)
+                subprocess.run(["dpkg-deb", "-x", deb, extrait], check=True)
+            libs = os.path.join(extrait, "usr", "lib", "x86_64-linux-gnu")
+            lignes.append("mkdir -p " + shlex.quote(DOSSIER_PKGLIBS))
+            lignes.append("cp -a " + shlex.quote(libs + "/.") + " "
+                          + shlex.quote(DOSSIER_PKGLIBS + "/"))
+        script = os.path.join(dossier_tmp, "installation.sh")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write("\n".join(lignes) + "\n")
+        log("Une fenêtre va demander ton mot de passe (droits administrateur)…")
+        res = subprocess.run(["pkexec", "/bin/bash", script], capture_output=True, text=True)
+        if res.returncode in (126, 127):
+            log("Installation annulée (mot de passe refusé ou fenêtre fermée).")
+            return
+        sortie = (res.stdout + res.stderr).strip().splitlines()
+        for ligne in sortie[-12:]:
+            log("  " + ligne)
+        if res.returncode != 0:
+            log("ERREUR : l'installation a échoué (code " + str(res.returncode) + ").")
+            return
+        log("Installation terminée.")
+    except Exception as e:
+        log("ERREUR : " + str(e))
+    finally:
+        shutil.rmtree(dossier_tmp, ignore_errors=True)
 
 
 # ----------------------------------------------------------------------
@@ -835,7 +991,9 @@ def lancer_fenetre_gtk():
         def __init__(self):
             super().__init__(title="Convertisseur PNG <-> DDS (MSFS 2020)")
             try:
-                hauteur = min(820, max(520, Gdk.Screen.get_default().get_height() - 120))
+                affichage = Gdk.Display.get_default()
+                ecran = affichage.get_primary_monitor() or affichage.get_monitor(0)
+                hauteur = min(820, max(520, ecran.get_workarea().height - 80))
             except Exception:
                 hauteur = 760
             self.set_default_size(920, hauteur)
@@ -865,6 +1023,14 @@ def lancer_fenetre_gtk():
             entete.pack_start(titre, True, True, 0)
             principal.pack_start(entete, False, False, 0)
 
+            # Deux onglets : Conversion et Paramètres ; le journal reste en dessous, commun aux deux
+            onglets = Gtk.Notebook()
+            page_conv = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+            page_conv.set_border_width(10)
+            onglets.append_page(page_conv, Gtk.Label(label="Conversion"))
+            onglets.append_page(self.creer_page_parametres(), Gtk.Label(label="Paramètres"))
+            principal.pack_start(onglets, True, True, 0)
+
             # Liste des fichiers
             boite_fichiers = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             self.magasin = Gtk.ListStore(str)
@@ -887,7 +1053,7 @@ def lancer_fenetre_gtk():
                 b.connect("clicked", action)
                 boutons.pack_start(b, False, False, 0)
             boite_fichiers.pack_start(boutons, False, False, 0)
-            principal.pack_start(
+            page_conv.pack_start(
                 self.cadre("Fichiers à convertir (PNG ou DDS)", boite_fichiers), True, True, 0)
 
             # Conversion (à gauche) et livrée (à droite) côte à côte pour gagner de la hauteur
@@ -947,7 +1113,7 @@ def lancer_fenetre_gtk():
             self.bouton_layout.connect("clicked", self.lancer_layout)
             boite_livree.pack_start(self.bouton_layout, False, False, 0)
             rangee.pack_start(self.cadre("Livrée (layout.json)", boite_livree), True, True, 0)
-            principal.pack_start(rangee, False, False, 0)
+            page_conv.pack_start(rangee, False, False, 0)
 
             # Bouton principal
             ligne_go = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
@@ -959,7 +1125,7 @@ def lancer_fenetre_gtk():
             self.spinner = Gtk.Spinner()
             ligne_go.pack_start(self.bouton_go, False, False, 0)
             ligne_go.pack_start(self.spinner, False, False, 0)
-            principal.pack_start(ligne_go, False, False, 0)
+            page_conv.pack_start(ligne_go, False, False, 0)
 
             # Journal
             self.journal = Gtk.TextView()
@@ -976,10 +1142,103 @@ def lancer_fenetre_gtk():
             principal.pack_start(self.cadre("Journal", defil2), True, True, 0)
 
             self.maj_options()
+            self.maj_parametres()
             if not os.path.exists(COMPRESSONATOR):
                 self.ecrire_journal("Attention : Compressonator est introuvable ("
                                     + COMPRESSONATOR + ").")
                 self.ecrire_journal("Seul le format norm et la conversion DDS vers PNG fonctionneront.")
+                self.ecrire_journal("Onglet Paramètres : bouton « Installer ce qui manque ».")
+
+        # --- Onglet Paramètres -----------------------------------------
+        def creer_page_parametres(self):
+            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+            page.set_border_width(10)
+
+            # Dépendances
+            boite_dep = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            self.etat_dep = Gtk.Label(xalign=0)
+            self.etat_dep.set_line_wrap(True)
+            boite_dep.pack_start(self.etat_dep, False, False, 0)
+            boutons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            verifier = Gtk.Button(label="Vérifier")
+            verifier.connect("clicked", lambda _b: self.maj_parametres())
+            self.bouton_installer = Gtk.Button(label="Installer ce qui manque")
+            self.bouton_installer.get_style_context().add_class("suggested-action")
+            self.bouton_installer.connect("clicked", self.lancer_installation)
+            boutons.pack_start(verifier, False, False, 0)
+            boutons.pack_start(self.bouton_installer, False, False, 0)
+            boite_dep.pack_start(boutons, False, False, 0)
+            note = Gtk.Label(xalign=0)
+            note.set_line_wrap(True)
+            note.set_markup("<span alpha='70%'>Ton mot de passe sera demandé. Les fichiers .deb "
+                            "déjà présents dans Téléchargements sont réutilisés, sinon ils "
+                            "sont téléchargés.</span>")
+            boite_dep.pack_start(note, False, False, 0)
+            page.pack_start(self.cadre("Dépendances", boite_dep), False, False, 0)
+
+            # Lanceur du menu
+            boite_lanceur = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            self.etat_lanceur = Gtk.Label(xalign=0)
+            self.etat_lanceur.set_line_wrap(True)
+            boite_lanceur.pack_start(self.etat_lanceur, False, False, 0)
+            boutons2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            creer = Gtk.Button(label="Créer le lanceur")
+            creer.connect("clicked", self.creer_lanceur)
+            supprimer = Gtk.Button(label="Supprimer le lanceur")
+            supprimer.connect("clicked", self.supprimer_lanceur)
+            boutons2.pack_start(creer, False, False, 0)
+            boutons2.pack_start(supprimer, False, False, 0)
+            boite_lanceur.pack_start(boutons2, False, False, 0)
+            page.pack_start(self.cadre("Lanceur dans le menu des applications", boite_lanceur),
+                            False, False, 0)
+            return page
+
+        def maj_parametres(self):
+            lignes = []
+            for nom, ok in etat_dependances():
+                if ok:
+                    lignes.append("<span foreground='#3a3'>✔</span>  " + GLib.markup_escape_text(nom))
+                else:
+                    lignes.append("<span foreground='#d33'>✘</span>  <b>"
+                                  + GLib.markup_escape_text(nom) + "</b> (manquant)")
+            self.etat_dep.set_markup("\n".join(lignes))
+            cible = lanceur_installe()
+            script = os.path.abspath(__file__)
+            if cible is None:
+                texte = "Aucun lanceur dans le menu."
+            elif cible == script:
+                texte = "✔  Lanceur présent dans le menu (chercher « Convertisseur »)."
+            else:
+                texte = ("Attention : le lanceur pointe vers un autre emplacement :\n" + cible
+                         + "\nClique sur « Créer le lanceur » pour le mettre à jour.")
+            self.etat_lanceur.set_text(texte)
+            return False
+
+        def lancer_installation(self, _bouton):
+            self.occupe(True)
+
+            def tache():
+                try:
+                    installer_dependances(self.log_thread)
+                finally:
+                    GLib.idle_add(self.maj_parametres)
+                    GLib.idle_add(self.occupe, False)
+
+            threading.Thread(target=tache, daemon=True).start()
+
+        def creer_lanceur(self, _bouton):
+            try:
+                installer_lanceur(self.ecrire_journal)
+            except Exception as e:
+                self.ecrire_journal("ERREUR lanceur : " + str(e))
+            self.maj_parametres()
+
+        def supprimer_lanceur(self, _bouton):
+            try:
+                retirer_lanceur(self.ecrire_journal)
+            except Exception as e:
+                self.ecrire_journal("ERREUR lanceur : " + str(e))
+            self.maj_parametres()
 
         # --- Petits outils d'assemblage -------------------------------
         @staticmethod
@@ -1075,8 +1334,8 @@ def lancer_fenetre_gtk():
             GLib.idle_add(self.ecrire_journal, texte)
 
         def occupe(self, oui):
-            self.bouton_go.set_sensitive(not oui)
-            self.bouton_layout.set_sensitive(not oui)
+            for bouton in (self.bouton_go, self.bouton_layout, self.bouton_installer):
+                bouton.set_sensitive(not oui)
             if oui:
                 self.spinner.start()
             else:
@@ -1150,7 +1409,7 @@ def lancer_fenetre():
 
 if __name__ == "__main__":
     if "--installer-lanceur" in sys.argv:
-        installer_lanceur()
+        installer_lanceur(tk="--tk" in sys.argv)
     elif "--retirer-lanceur" in sys.argv:
         retirer_lanceur()
     else:

@@ -21,18 +21,19 @@ Linux Mint 22.3 Cinnamon, Acer Nitro AN515-58, MSFS 2020 via Steam/Proton, GIMP 
 - paint.net lit mal le BC5S : d'où l'outil.
 
 ## 5. Architecture
-Un seul fichier `convertisseur_dds.py` : conversions, `executer_conversions` commune, interface GTK3 (défaut) ou Tk (`--tk` / repli), icône dessinée par code (`creer_icone`), lanceur de menu (`--installer-lanceur` / `--retirer-lanceur`). Mémo détaillé : `docs/memo.txt`.
+Un seul fichier `convertisseur_dds.py` : conversions, `executer_conversions` commune, interface GTK3 (défaut, onglets Conversion et Paramètres) ou Tk (`--tk` / repli), icône dessinée par code (`creer_icone`), lanceur de menu (`--installer-lanceur` / `--retirer-lanceur`). Mémo détaillé : `docs/memo.txt`.
 
 ## 6. État
-Validé en jeu : norm, albd1, comp BC1, json, layout. Interface GTK finie et appréciée.
+Validé en jeu : norm, albd1, comp BC1, json, layout. Interface GTK finie et appréciée. Onglet Paramètres (action 0) fait le 7 décembre 2026 : vérification des dépendances (✔/✘), bouton « Installer ce qui manque » (pkexec, un seul mot de passe ; réutilise les .deb de Téléchargements, sinon les télécharge), création / suppression du lanceur ; testé sauf l'installation réelle (tout était déjà installé).
 
 ## 7. Reste à faire (dans l'ordre)
-0. **PRIORITÉ** : ajouter un onglet « Paramètres » dans l'outil, qui permet d'installer les dépendances (paquets apt, Compressonator CLI et ses bibliothèques OpenEXR) et de créer ou supprimer le lanceur dans le menu.
 1. Ajouter une version anglaise dans l'outil (langue affichée selon le système).
 2. Déterminer si l'outil peut fonctionner avec MSFS 2024 (non testable : l'utilisateur ne possède pas 2024, recherche documentaire).
 3. Voir si on peut en faire une version Windows.
 
+Test à faire hors jeu : bouton « Installer ce qui manque » sur une machine où il manque quelque chose (adresses Ubuntu des .deb OpenEXR non vérifiées).
+
 Tests encore à faire en MSFS 2020 : albd7 (BC7), albd3, comp/emis en BC7, emis, DDS vers PNG pour BC1/BC3/BC7, textures 4096, lots, lanceur de menu, option mipmaps norm avec/sans.
 
 ## 8. Reprendre dans une nouvelle conversation
-Dire : « Je reprends le projet Convert DDS (~/Projets/Convert_DDS), lis CONTEXT.md, on attaque l'action n°0 (onglet Paramètres) de la section 7. » Joindre `convertisseur_dds.py` et CONTEXT.md.
+Dire : « Je reprends le projet Convert DDS (~/Projets/Convert_DDS), lis CONTEXT.md, on attaque l'action n°1 de la section 7. » Joindre `convertisseur_dds.py` et CONTEXT.md.

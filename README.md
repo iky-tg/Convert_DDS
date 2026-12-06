@@ -29,9 +29,12 @@ Les mipmaps sont toujours générées. Nommage : `texture.png` donne `texture.PN
 - Fichier `.PNG.DDS.json` avec les bons indicateurs selon le type (albedo transparent détecté automatiquement).
 - Régénération du `layout.json` d'une livrée (dossier racine contenant `manifest.json`).
 - Interface GTK 3 qui suit le thème du système, sélecteurs de fichiers natifs ; interface Tk de secours (`--tk`).
-- Lanceur dans le menu avec icône : `python3 convertisseur_dds.py --installer-lanceur` (retrait : `--retirer-lanceur`).
+- Onglet **Paramètres** : vérifie les dépendances, installe ce qui manque (mot de passe demandé) et crée ou supprime le lanceur dans le menu des applications.
+- Lanceur aussi en ligne de commande : `python3 convertisseur_dds.py --installer-lanceur` (retrait : `--retirer-lanceur`).
 
 ## Installation (Linux Mint / Ubuntu)
+
+Méthode simple : installer seulement `python3-numpy` et `python3-pil` (`sudo apt install python3-numpy python3-pil`), lancer l'outil, puis cliquer sur **Installer ce qui manque** dans l'onglet Paramètres. Installation à la main :
 
 1. Modules Python et interface :
    `sudo apt install python3-numpy python3-pil python3-gi gir1.2-gtk-3.0 python3-tk zenity`
