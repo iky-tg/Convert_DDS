@@ -102,6 +102,9 @@ Les modules Python et zenity servent aussi à d'autres programmes : les laisser.
 
 5. UTILISATION RAPIDE
 ---------------------
+Langue : français si le système est en français, anglais sinon.
+Forcer une langue :  python3 convertisseur_dds.py --fr   (ou --en)
+
 Interface : fenêtre GTK qui reprend automatiquement le thème de Mint
 (couleurs, mode sombre, sélecteurs de fichiers natifs). Si GTK est absent,
 le programme bascule tout seul sur l'ancienne interface Tk. Pour forcer

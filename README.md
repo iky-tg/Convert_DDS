@@ -28,6 +28,7 @@ Les mipmaps sont toujours générées. Nommage : `texture.png` donne `texture.PN
 - Traitement par lot, dossier de sortie au choix (vide = à côté du fichier d'origine), écrasement optionnel.
 - Fichier `.PNG.DDS.json` avec les bons indicateurs selon le type (albedo transparent détecté automatiquement).
 - Régénération du `layout.json` d'une livrée (dossier racine contenant `manifest.json`).
+- Interface en français ou en anglais selon la langue du système (forcer avec `--fr` ou `--en`).
 - Interface GTK 3 qui suit le thème du système, sélecteurs de fichiers natifs ; interface Tk de secours (`--tk`).
 - Onglet **Paramètres** : vérifie les dépendances, installe ce qui manque (mot de passe demandé) et crée ou supprime le lanceur dans le menu des applications.
 - Lanceur aussi en ligne de commande : `python3 convertisseur_dds.py --installer-lanceur` (retrait : `--retirer-lanceur`).
@@ -54,7 +55,7 @@ python3 convertisseur_dds.py
 
 ## État
 
-Validé dans MSFS 2020 (Proton) : norm (BC5S), albd1, comp en BC1. Voir `CONTEXT.md` pour le détail des tests et ce qu'il reste à faire (version anglaise, MSFS 2024, version Windows).
+Validé dans MSFS 2020 (Proton) : norm (BC5S), albd1, comp en BC1. Voir `CONTEXT.md` pour le détail des tests et ce qu'il reste à faire (MSFS 2024, version Windows).
 
 ## Licence
 
