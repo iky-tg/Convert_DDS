@@ -1,0 +1,35 @@
+# Fabrication automatique de la version Windows (ConvertDDS.exe)
+name: Version Windows
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installer les modules
+        run: pip install numpy pillow pyinstaller sv-ttk
+
+      - name: Tester les conversions sous Windows
+        run: python outils/test_windows.py
+
+      - name: Fabriquer l'icône
+        run: python -c "import convertisseur_dds as c; c.creer_icone(256).save('icone.ico', sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])"
+
+      - name: Fabriquer ConvertDDS.exe
+        run: pyinstaller --onefile --windowed --collect-all sv_ttk --name ConvertDDS --icon icone.ico convertisseur_dds.py
+
+      - name: Mettre ConvertDDS.exe à disposition
+        uses: actions/upload-artifact@v4
+        with:
+          name: ConvertDDS-Windows
+          path: dist/ConvertDDS.exe

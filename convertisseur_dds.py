@@ -1298,6 +1298,50 @@ def executer_conversions(liste_fichiers, nom_format, json_on, transp, ecr, dossi
 # ----------------------------------------------------------------------
 # Fenêtre Tk (ancienne interface, utilisée avec --tk ou si GTK est absent)
 # ----------------------------------------------------------------------
+def mode_sombre_windows():
+    # Réglage « Choisir votre mode d'application » de Windows : sombre ou clair
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as cle:
+            return winreg.QueryValueEx(cle, "AppsUseLightTheme")[0] == 0
+    except Exception:
+        return False
+
+
+def appliquer_theme_tk(fenetre):
+    # Thème « Sun Valley » (style Windows 11), clair ou sombre comme Windows.
+    # Forcer : --sombre ou --clair. Renvoie les couleurs à utiliser pour les widgets tk simples.
+    if "--sombre" in sys.argv:
+        sombre = True
+    elif "--clair" in sys.argv:
+        sombre = False
+    elif WINDOWS:
+        sombre = mode_sombre_windows()
+    else:
+        return None  # sous Linux, l'interface Tk garde son aspect habituel
+    try:
+        import sv_ttk
+        sv_ttk.set_theme("dark" if sombre else "light")
+    except Exception:
+        return None  # module absent : aspect par défaut
+    if WINDOWS and sombre:
+        try:  # barre de titre sombre (Windows 10 récent et Windows 11)
+            import ctypes
+            fenetre.update()
+            hwnd = ctypes.windll.user32.GetParent(fenetre.winfo_id())
+            valeur = ctypes.c_int(1)
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(valeur),
+                                                       ctypes.sizeof(valeur))
+        except Exception:
+            pass
+    if sombre:
+        return {"fond": "#1c1c1c", "champ": "#2a2a2a", "texte": "#fafafa",
+                "gris": "#a0a0a0", "vert": "#6ccb5f", "rouge": "#ff7b72", "selection": "#2f6fab"}
+    return {"fond": "#fafafa", "champ": "#ffffff", "texte": "#1c1c1c",
+            "gris": "#666666", "vert": "#2a8a2a", "rouge": "#cc2222", "selection": "#a8cef5"}
+
+
 def lancer_fenetre_tk():
     import tkinter as tk
     from tkinter import filedialog, ttk
@@ -1325,6 +1369,16 @@ def lancer_fenetre_tk():
         pass  # l'icône est purement décorative
     if not WINDOWS:
         fenetre.geometry("780x820")  # sous Windows, la fenêtre prend la taille de son contenu
+    couleurs = appliquer_theme_tk(fenetre)
+
+    def colorer(widget, champ=True):
+        # Les widgets tk simples (liste, zones de texte) ne suivent pas le thème : on les colore
+        if couleurs:
+            widget.config(background=couleurs["champ" if champ else "fond"],
+                          foreground=couleurs["texte"], highlightthickness=0,
+                          selectbackground=couleurs["selection"], selectforeground=couleurs["texte"])
+            if isinstance(widget, tk.Text):
+                widget.config(insertbackground=couleurs["texte"])
 
     fichiers = []
     messages = queue.Queue()
@@ -1346,6 +1400,7 @@ def lancer_fenetre_tk():
                          background=fenetre.cget("background"))
     barre_aide = ttk.Scrollbar(page_aide, command=texte_aide.yview)
     texte_aide.config(yscrollcommand=barre_aide.set)
+    colorer(texte_aide, champ=False)
     from tkinter import font as tkfont
     police_titre = tkfont.nametofont("TkDefaultFont").copy()
     police_titre.configure(weight="bold")
@@ -1361,6 +1416,7 @@ def lancer_fenetre_tk():
     zone_liste = ttk.Frame(page_conv)
     zone_liste.pack(fill="both", expand=True, pady=4)
     liste = tk.Listbox(zone_liste, selectmode="extended", height=6)
+    colorer(liste)
     barre = ttk.Scrollbar(zone_liste, command=liste.yview)
     liste.config(yscrollcommand=barre.set)
     liste.pack(side="left", fill="both", expand=True)
@@ -1404,7 +1460,8 @@ def lancer_fenetre_tk():
     choix_format = tk.StringVar(value=_("albd7 (BC7)"))
     ttk.Combobox(options, textvariable=choix_format, values=list(noms_formats),
                  state="readonly", width=24).grid(row=0, column=1, sticky="w", padx=6)
-    explication = ttk.Label(options, wraplength=600, justify="left", foreground="#666666")
+    explication = ttk.Label(options, wraplength=600, justify="left",
+                            foreground=couleurs["gris"] if couleurs else "#666666")
     explication.grid(row=1, column=0, columnspan=3, sticky="w", pady=(2, 4))
 
     avec_json = tk.BooleanVar(value=True)
@@ -1482,7 +1539,8 @@ def lancer_fenetre_tk():
     bouton_layout = ttk.Button(livree, text=_("Régénérer le layout.json maintenant"))
     bouton_layout.pack(anchor="w")
 
-    bouton_go = ttk.Button(page_conv, text=_("Convertir"))
+    bouton_go = ttk.Button(page_conv, text=_("Convertir"),
+                           style="Accent.TButton" if couleurs else "TButton")
     bouton_go.pack(pady=4)
 
     # Onglet Paramètres : dépendances
@@ -1514,8 +1572,9 @@ def lancer_fenetre_tk():
             enfant.destroy()
         for nom, ok in etat_dependances():
             texte = ("✔  " + nom) if ok else ("✘  " + nom + _(" (manquant)"))
-            tk.Label(zone_etat, text=texte, anchor="w",
-                     fg="#2a8a2a" if ok else "#cc2222").pack(anchor="w")
+            ttk.Label(zone_etat, text=texte, anchor="w",
+                      foreground=(couleurs or {}).get("vert" if ok else "rouge",
+                                                      "#2a8a2a" if ok else "#cc2222")).pack(anchor="w")
         cible = lanceur_installe()
         if cible is None:
             texte = _("Aucun raccourci dans le menu Démarrer.") if WINDOWS \
@@ -1565,6 +1624,7 @@ def lancer_fenetre_tk():
     zone_log = ttk.Frame(cadre)
     zone_log.pack(fill="both", expand=True, pady=(8, 0))
     journal = tk.Text(zone_log, height=10, state="disabled")
+    colorer(journal)
     barre2 = ttk.Scrollbar(zone_log, command=journal.yview)
     journal.config(yscrollcommand=barre2.set)
     journal.pack(side="left", fill="both", expand=True)
