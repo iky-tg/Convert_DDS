@@ -204,6 +204,20 @@ ANGLAIS = {
     "\nClique sur « Créer le lanceur » pour le mettre à jour.": "\nClick “Create launcher” to update it.",
     "ERREUR lanceur : ": "Launcher ERROR: ",
     "Créer un raccourci sur le bureau": "Create a desktop shortcut",
+    "Supprimer le raccourci du bureau": "Remove the desktop shortcut",
+    "Raccourci supprimé du bureau : ": "Desktop shortcut removed: ",
+    "Aucun raccourci du programme sur le bureau.": "No shortcut of this program on the desktop.",
+    "À propos": "About",
+    "Convertisseur PNG ⇄ DDS": "PNG ⇄ DDS Converter",
+    "Textures de livrées pour MSFS 2020 et 2024.": "Livery textures for MSFS 2020 and 2024.",
+    "Créé par iky_tg. Code écrit avec l'aide de Claude (Anthropic).":
+        "Created by iky_tg. Code written with the help of Claude (Anthropic).",
+    "Licence MIT : tu peux utiliser, modifier et partager ce programme librement, "
+    "à condition de garder la mention de l'auteur et de la licence.":
+        "MIT licence: you may use, modify and share this program freely, as long as you "
+        "keep the author and licence notice.",
+    "Moteur de compression BC1, BC3 et BC7 : Compressonator d'AMD (licence MIT).":
+        "BC1, BC3 and BC7 compression engine: AMD Compressonator (MIT licence).",
     # Version Windows
     "Raccourci dans le menu Démarrer": "Shortcut in the Start menu",
     "Créer le raccourci": "Create shortcut",
@@ -845,6 +859,140 @@ def regenerer_layout(racine, log):
 
 
 # ----------------------------------------------------------------------
+# Onglet À propos : auteur, licence, adresse du projet, avatar (PNG 144 px en base64)
+# ----------------------------------------------------------------------
+AUTEUR = "iky_tg"
+URL_GITHUB = "https://github.com/iky-tg/Convert_DDS"
+A_PROPOS_PROGRAMME = "Textures de livrées pour MSFS 2020 et 2024."
+A_PROPOS = [
+    "Créé par iky_tg. Code écrit avec l'aide de Claude (Anthropic).",
+    "Licence MIT : tu peux utiliser, modifier et partager ce programme librement, "
+    "à condition de garder la mention de l'auteur et de la licence.",
+    "Moteur de compression BC1, BC3 et BC7 : Compressonator d'AMD (licence MIT).",
+]
+AVATAR_PNG = (
+    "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"
+    "r26kHP8VY/0f1Ug8Jgoi7u4AAAAASUVORK5CYII="
+)
+
+
+# ----------------------------------------------------------------------
 # Icône de la fenêtre (dessinée par le programme, aucun fichier à ajouter)
 # ----------------------------------------------------------------------
 def creer_icone(taille=256):
@@ -1034,6 +1182,16 @@ def installer_raccourci_bureau(log=print):
                        capture_output=True)
     log(_("Raccourci créé sur le bureau : ") + cible)
     return True
+
+
+def retirer_raccourci_bureau(log=print):
+    bureau = dossier_bureau()
+    cible = os.path.join(bureau, os.path.basename(chemins_lanceur()[0])) if bureau else ""
+    if cible and os.path.exists(cible):
+        os.remove(cible)
+        log(_("Raccourci supprimé du bureau : ") + cible)
+    else:
+        log(_("Aucun raccourci du programme sur le bureau."))
 
 
 def retirer_lanceur(log=print):
@@ -1412,6 +1570,33 @@ def lancer_fenetre_tk():
     texte_aide.pack(side="left", fill="both", expand=True)
     barre_aide.pack(side="right", fill="y")
 
+    page_propos = ttk.Frame(onglets, padding=16)
+    onglets.add(page_propos, text=_("À propos"))
+    # D'abord le programme : son icône en grand, son nom, sa fonction
+    try:
+        tampon = io.BytesIO()
+        creer_icone(128).save(tampon, "PNG")
+        fenetre.icone_grande = tk.PhotoImage(data=base64.b64encode(tampon.getvalue()))
+        ttk.Label(page_propos, image=fenetre.icone_grande).pack(pady=(0, 8))
+    except Exception:
+        pass
+    police_grand = tkfont.nametofont("TkDefaultFont").copy()
+    police_grand.configure(weight="bold", size=police_grand.cget("size") + 4)
+    ttk.Label(page_propos, text=_("Convertisseur PNG ⇄ DDS"), font=police_grand).pack(pady=(0, 4))
+    ttk.Label(page_propos, text=_(A_PROPOS_PROGRAMME)).pack()
+    # Puis l'auteur : son avatar (réduit de 144 à 96 px) au-dessus de « Créé par… »
+    try:
+        fenetre.avatar = tk.PhotoImage(data="".join(AVATAR_PNG)).zoom(2).subsample(3)
+        ttk.Label(page_propos, image=fenetre.avatar).pack(pady=(16, 4))
+    except Exception:
+        pass  # l'avatar est purement décoratif
+    for texte in A_PROPOS:
+        ttk.Label(page_propos, text=_(texte), wraplength=560, justify="center").pack(pady=3)
+    lien = ttk.Label(page_propos, text=URL_GITHUB, cursor="hand2",
+                     foreground="#4ea8ff" if couleurs and couleurs["fond"] == "#1c1c1c" else "#1a5fb4")
+    lien.pack(pady=(8, 0))
+    lien.bind("<Button-1>", lambda _e: __import__("webbrowser").open(URL_GITHUB))
+
     ttk.Label(page_conv, text=_("Fichiers à convertir (PNG ou DDS) :")).pack(anchor="w")
     zone_liste = ttk.Frame(page_conv)
     zone_liste.pack(fill="both", expand=True, pady=4)
@@ -1618,8 +1803,12 @@ def lancer_fenetre_tk():
     ttk.Button(boutons_lanceur,
                text=_("Supprimer le raccourci") if WINDOWS else _("Supprimer le lanceur"),
                command=lambda: action_lanceur(retirer_lanceur)).pack(side="left", padx=6)
-    ttk.Button(boutons_lanceur, text=_("Créer un raccourci sur le bureau"),
+    boutons_bureau = ttk.Frame(cadre_lanceur)
+    boutons_bureau.pack(fill="x", pady=(6, 0))
+    ttk.Button(boutons_bureau, text=_("Créer un raccourci sur le bureau"),
                command=lambda: action_lanceur(installer_raccourci_bureau)).pack(side="left")
+    ttk.Button(boutons_bureau, text=_("Supprimer le raccourci du bureau"),
+               command=lambda: action_lanceur(retirer_raccourci_bureau)).pack(side="left", padx=6)
 
     zone_log = ttk.Frame(cadre)
     zone_log.pack(fill="both", expand=True, pady=(8, 0))
@@ -1764,6 +1953,7 @@ def lancer_fenetre_gtk():
             onglets.append_page(page_conv, Gtk.Label(label="Conversion"))
             onglets.append_page(self.creer_page_parametres(), Gtk.Label(label=_("Paramètres")))
             onglets.append_page(self.creer_page_aide(), Gtk.Label(label=_("Aide")))
+            onglets.append_page(self.creer_page_a_propos(), Gtk.Label(label=_("À propos")))
             principal.pack_start(onglets, True, True, 0)
 
             # Liste des fichiers
@@ -1889,6 +2079,42 @@ def lancer_fenetre_gtk():
                 self.ecrire_journal(_("Seul le format norm et la conversion DDS vers PNG fonctionneront."))
                 self.ecrire_journal(_("Onglet Paramètres : bouton « Installer ce qui manque »."))
 
+        # --- Onglet À propos -------------------------------------------
+        @staticmethod
+        def creer_page_a_propos():
+            boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            boite.set_border_width(20)
+            boite.set_halign(Gtk.Align.CENTER)
+            # D'abord le programme : son icône en grand, son nom, sa fonction
+            try:
+                boite.pack_start(Gtk.Image.new_from_pixbuf(pixbuf_icone(128)), False, False, 0)
+            except Exception:
+                pass
+            titre = Gtk.Label()
+            titre.set_markup("<span size='x-large' weight='bold'>"
+                             + GLib.markup_escape_text(_("Convertisseur PNG ⇄ DDS")) + "</span>")
+            boite.pack_start(titre, False, False, 0)
+            boite.pack_start(Gtk.Label(label=_(A_PROPOS_PROGRAMME)), False, False, 0)
+            # Puis l'auteur : son avatar au-dessus de « Créé par… »
+            try:
+                chargeur = GdkPixbuf.PixbufLoader.new_with_type("png")
+                chargeur.write(base64.b64decode("".join(AVATAR_PNG)))
+                chargeur.close()
+                avatar = chargeur.get_pixbuf().scale_simple(96, 96, GdkPixbuf.InterpType.BILINEAR)
+                image = Gtk.Image.new_from_pixbuf(avatar)
+                image.set_margin_top(14)
+                boite.pack_start(image, False, False, 0)
+            except Exception:
+                pass  # l'avatar est purement décoratif
+            for texte in A_PROPOS:
+                etiquette = Gtk.Label(label=_(texte), justify=Gtk.Justification.CENTER)
+                etiquette.set_line_wrap(True)
+                etiquette.set_max_width_chars(70)
+                boite.pack_start(etiquette, False, False, 0)
+            lien = Gtk.LinkButton(uri=URL_GITHUB, label=URL_GITHUB)
+            boite.pack_start(lien, False, False, 0)
+            return boite
+
         # --- Onglet Aide ------------------------------------------------
         @staticmethod
         def creer_page_aide():
@@ -1946,10 +2172,15 @@ def lancer_fenetre_gtk():
             supprimer.connect("clicked", self.supprimer_lanceur)
             boutons2.pack_start(creer, False, False, 0)
             boutons2.pack_start(supprimer, False, False, 0)
+            boite_lanceur.pack_start(boutons2, False, False, 0)
+            boutons3 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
             bureau = Gtk.Button(label=_("Créer un raccourci sur le bureau"))
             bureau.connect("clicked", self.creer_raccourci_bureau)
-            boutons2.pack_start(bureau, False, False, 0)
-            boite_lanceur.pack_start(boutons2, False, False, 0)
+            retirer_bureau = Gtk.Button(label=_("Supprimer le raccourci du bureau"))
+            retirer_bureau.connect("clicked", self.supprimer_raccourci_bureau)
+            boutons3.pack_start(bureau, False, False, 0)
+            boutons3.pack_start(retirer_bureau, False, False, 0)
+            boite_lanceur.pack_start(boutons3, False, False, 0)
             page.pack_start(self.cadre(_("Lanceur dans le menu des applications"), boite_lanceur),
                             False, False, 0)
             return page
@@ -1993,6 +2224,12 @@ def lancer_fenetre_gtk():
             except Exception as e:
                 self.ecrire_journal(_("ERREUR lanceur : ") + str(e))
             self.maj_parametres()
+
+        def supprimer_raccourci_bureau(self, _bouton):
+            try:
+                retirer_raccourci_bureau(self.ecrire_journal)
+            except Exception as e:
+                self.ecrire_journal(_("ERREUR lanceur : ") + str(e))
 
         def creer_raccourci_bureau(self, _bouton):
             try:
