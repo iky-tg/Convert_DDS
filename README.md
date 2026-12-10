@@ -1,4 +1,4 @@
-# Convert DDS — convertisseur PNG ⇄ DDS pour les livrées MSFS 2020 (Linux)
+# Convert DDS — convertisseur PNG ⇄ DDS pour les livrées MSFS 2020 et 2024 (Linux)
 
 Outil graphique (Python + GTK 3) qui convertit par lot des textures de livrées pour **Microsoft Flight Simulator 2020** : PNG vers DDS (albd1, albd3, albd7, norm, comp, emis) et DDS vers PNG. Il écrit aussi le fichier `.PNG.DDS.json` attendu par le simulateur et peut régénérer le `layout.json` d'une livrée.
 
@@ -45,6 +45,10 @@ Méthode simple : installer seulement `python3-numpy` et `python3-pil` (`sudo ap
 3. Sur Linux Mint 22 / Ubuntu 24.04, deux bibliothèques OpenEXR 2.5 manquent : télécharger `libopenexr25` et `libilmbase25` (Ubuntu 22.04, <https://packages.ubuntu.com/jammy/amd64/libopenexr25/download> et `.../libilmbase25/download>`), les extraire avec `dpkg -x paquet.deb extrait_exr`, puis copier `extrait_exr/usr/lib/x86_64-linux-gnu/.` dans `/usr/local/compressonator/pkglibs/`. Vérification : `LD_LIBRARY_PATH=/usr/local/compressonator/pkglibs ldd /usr/local/compressonator/compressonatorcli-bin | grep "not found"` ne doit rien afficher.
 
 Le format norm et la conversion DDS vers PNG fonctionnent sans Compressonator.
+
+## Windows (expérimental)
+
+L'outil est fait d'abord pour Linux. Une version Windows expérimentale, non distribuée officiellement, est fabriquée automatiquement par GitHub (onglet **Actions**, artefact `ConvertDDS-Windows`). Au premier lancement, onglet **Paramètres**, **Installer ce qui manque** télécharge Compressonator (environ 76 Mo, sans droits administrateur).
 
 ## Lancement
 

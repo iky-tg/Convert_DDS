@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Convertisseur PNG <-> DDS pour les textures de livrées MSFS 2020.
+# Convertisseur PNG <-> DDS pour les textures de livrées MSFS 2020 et 2024 (Linux et Windows).
 # Auteur : iky_tg - licence MIT (voir le fichier LICENSE)
 # Lancer avec : python3 convertisseur_dds.py
 import base64
@@ -15,9 +15,29 @@ import sys
 import tempfile
 import threading
 import urllib.request
+import zipfile
 
 import numpy as np
 from PIL import Image, ImageDraw
+
+# Système : Windows ou Linux ; FIGE = programme transformé en .exe par PyInstaller
+WINDOWS = os.name == "nt"
+FIGE = getattr(sys, "frozen", False)
+# Sous Windows, lancer les outils sans ouvrir de fenêtre noire de console
+SANS_CONSOLE = {"creationflags": 0x08000000} if WINDOWS else {}
+
+
+def cible_programme():
+    # Ce que les raccourcis doivent lancer : le .exe, ou ce script
+    return sys.executable if FIGE else os.path.abspath(__file__)
+
+
+def dossier_programme():
+    return os.path.dirname(cible_programme())
+
+
+def meme_chemin(a, b):
+    return bool(a) and bool(b) and os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
 
 
 # ----------------------------------------------------------------------
@@ -28,6 +48,13 @@ def langue_systeme():
     for choix in ("fr", "en"):
         if "--" + choix in sys.argv:
             return choix
+    if WINDOWS:
+        try:
+            import ctypes
+            # Langue de l'interface de Windows : 0x0C = français
+            return "fr" if (ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF) == 0x0C else "en"
+        except Exception:
+            return "en"
     for variable in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
         valeur = os.environ.get(variable, "")
         if valeur:
@@ -177,6 +204,29 @@ ANGLAIS = {
     "\nClique sur « Créer le lanceur » pour le mettre à jour.": "\nClick “Create launcher” to update it.",
     "ERREUR lanceur : ": "Launcher ERROR: ",
     "Créer un raccourci sur le bureau": "Create a desktop shortcut",
+    # Version Windows
+    "Raccourci dans le menu Démarrer": "Shortcut in the Start menu",
+    "Créer le raccourci": "Create shortcut",
+    "Supprimer le raccourci": "Remove shortcut",
+    "Aucun raccourci dans le menu Démarrer.": "No shortcut in the Start menu.",
+    "✔  Raccourci présent dans le menu Démarrer (chercher « Convertisseur »).":
+        "✔  Shortcut present in the Start menu (search for “Converter”).",
+    "Attention : le raccourci pointe vers un autre emplacement :\n":
+        "Warning: the shortcut points to another location:\n",
+    "\nClique sur « Créer le raccourci » pour le mettre à jour.": "\nClick “Create shortcut” to update it.",
+    "Raccourci créé dans le menu Démarrer : ": "Shortcut created in the Start menu: ",
+    "Ne déplace plus ce programme ensuite, sinon recrée le raccourci depuis son nouvel emplacement.":
+        "Do not move this program afterwards, or create the shortcut again from its new location.",
+    "Compressonator (environ 76 Mo) est téléchargé depuis GitHub et installé dans ton "
+    "dossier utilisateur, sans droits administrateur. Un zip déjà présent dans "
+    "Téléchargements est réutilisé.":
+        "Compressonator (about 76 MB) is downloaded from GitHub and installed in your user "
+        "folder, without administrator rights. A zip already in Downloads is reused.",
+    "Téléchargement de Compressonator (environ 76 Mo)…": "Downloading Compressonator (about 76 MB)…",
+    "Extraction dans ": "Extracting to ",
+    "compressonatorcli.exe absent du zip": "compressonatorcli.exe missing from the zip",
+    "Tu peux aussi télécharger le zip à la main dans ton dossier Téléchargements : ":
+        "You can also download the zip manually into your Downloads folder: ",
     "Dossier du bureau introuvable.": "Desktop folder not found.",
     "Raccourci créé sur le bureau : ": "Desktop shortcut created: ",
     # Explications des formats et onglet Aide
@@ -289,9 +339,24 @@ def _(texte):
     return texte if LANGUE == "fr" else ANGLAIS.get(texte, texte)
 
 
-# Emplacement de Compressonator CLI (installé avec le paquet .deb)
-DOSSIER_COMPRESSONATOR = "/usr/local/compressonator"
-COMPRESSONATOR = DOSSIER_COMPRESSONATOR + "/compressonatorcli"
+# Emplacement de Compressonator CLI
+if WINDOWS:
+    # Dossier du programme dans le profil de l'utilisateur (pas besoin de droits administrateur)
+    DOSSIER_APPLI = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"),
+                                 "ConvertDDS")
+    NOM_CMP_WIN = "compressonatorcli-4.6.0-win64"
+    ZIP_CMP_WIN = ("https://github.com/GPUOpen-Tools/compressonator/releases/download/V4.6.0/"
+                   + NOM_CMP_WIN + ".zip")
+    # Cherché d'abord à côté du programme, sinon dans le dossier du programme de l'utilisateur
+    COMPRESSONATOR = os.path.join(DOSSIER_APPLI, NOM_CMP_WIN, "compressonatorcli.exe")
+    _a_cote = os.path.join(dossier_programme(), NOM_CMP_WIN, "compressonatorcli.exe")
+    if os.path.exists(_a_cote):
+        COMPRESSONATOR = _a_cote
+    DOSSIER_COMPRESSONATOR = os.path.dirname(COMPRESSONATOR)
+else:
+    # Installé avec le paquet .deb
+    DOSSIER_COMPRESSONATOR = "/usr/local/compressonator"
+    COMPRESSONATOR = DOSSIER_COMPRESSONATOR + "/compressonatorcli"
 
 # Nom affiché -> (type de texture, codage)
 FORMATS = {
@@ -626,9 +691,11 @@ def encoder_avec_compressonator(img, codage, dest):
             img.convert("RGB").save(entree)
         else:
             img.convert("RGBA").save(entree)
+        # Sous Linux, compressonatorcli est un script : il faut le lancer avec bash
+        commande = [] if WINDOWS else ["/bin/bash"]
         res = subprocess.run(
-            ["/bin/bash", COMPRESSONATOR, "-fd", fmt, "-miplevels", "20", entree, sortie],
-            capture_output=True, text=True,
+            commande + [COMPRESSONATOR, "-fd", fmt, "-miplevels", "20", entree, sortie],
+            capture_output=True, text=True, errors="replace", **SANS_CONSOLE,
         )
         if not os.path.exists(sortie) or os.path.getsize(sortie) < 148:
             raise RuntimeError(_("Compressonator n'a pas produit de fichier : ")
@@ -812,7 +879,22 @@ NOM_LANCEUR = "convertisseur-dds"
 CLASSE_FENETRE = "Convertisseur_dds"
 
 
+def powershell(script, **variables):
+    # Lance un petit script PowerShell ; les valeurs passent par des variables d'environnement
+    env = dict(os.environ, **variables)
+    res = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                         capture_output=True, text=True, env=env, errors="replace", **SANS_CONSOLE)
+    if res.returncode != 0:
+        raise RuntimeError(res.stderr.strip()[-300:])
+    return res.stdout.strip()
+
+
 def chemins_lanceur():
+    if WINDOWS:
+        menu = os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows",
+                            "Start Menu", "Programs")
+        return (os.path.join(menu, _("Convertisseur DDS") + ".lnk"),
+                os.path.join(DOSSIER_APPLI, "icone.ico"))
     base = os.path.expanduser("~/.local/share")
     return (os.path.join(base, "applications", NOM_LANCEUR + ".desktop"),
             os.path.join(base, "icons", NOM_LANCEUR + ".png"))
@@ -823,6 +905,16 @@ def lanceur_installe():
     fichier_desktop = chemins_lanceur()[0]
     if not os.path.exists(fichier_desktop):
         return None
+    if WINDOWS:
+        try:
+            texte = powershell(
+                "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:CDDS_LNK);"
+                "$s.TargetPath + '|' + $s.Arguments", CDDS_LNK=fichier_desktop)
+            cible, _sep, arguments = texte.partition("|")
+        except Exception:
+            return ""
+        arguments = arguments.strip().strip('"')
+        return arguments if arguments else cible
     try:
         with open(fichier_desktop, encoding="utf-8") as f:
             for ligne in f:
@@ -834,7 +926,37 @@ def lanceur_installe():
     return ""
 
 
+def installer_lanceur_windows(log=print):
+    # Raccourci .lnk dans le menu Démarrer, avec l'icône du programme
+    fichier_lnk, fichier_icone = chemins_lanceur()
+    os.makedirs(os.path.dirname(fichier_lnk), exist_ok=True)
+    os.makedirs(os.path.dirname(fichier_icone), exist_ok=True)
+    creer_icone(256).save(fichier_icone, sizes=[(16, 16), (24, 24), (32, 32), (48, 48),
+                                                (64, 64), (128, 128), (256, 256)])
+    if FIGE:
+        cible, arguments = sys.executable, ""
+    else:
+        # pythonw.exe lance le script sans fenêtre de console
+        pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+        cible = pythonw if os.path.exists(pythonw) else sys.executable
+        arguments = '"' + os.path.abspath(__file__) + '"'
+    powershell(
+        "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:CDDS_LNK);"
+        "$s.TargetPath=$env:CDDS_CIBLE; $s.Arguments=$env:CDDS_ARGS;"
+        "$s.WorkingDirectory=$env:CDDS_DOSSIER; $s.IconLocation=$env:CDDS_ICONE;"
+        "$s.Description=$env:CDDS_DESCRIPTION; $s.Save()",
+        CDDS_LNK=fichier_lnk, CDDS_CIBLE=cible, CDDS_ARGS=arguments,
+        CDDS_DOSSIER=dossier_programme(), CDDS_ICONE=fichier_icone,
+        CDDS_DESCRIPTION=_("Convertir des textures PNG et DDS pour MSFS 2020 et 2024"))
+    log(_("Raccourci créé dans le menu Démarrer : ") + fichier_lnk)
+    log(_("Il pointe vers : ") + cible_programme())
+    log(_("Ne déplace plus ce programme ensuite, sinon recrée le raccourci depuis son nouvel emplacement."))
+    return True
+
+
 def installer_lanceur(log=print, tk=False):
+    if WINDOWS:
+        return installer_lanceur_windows(log)
     script = os.path.abspath(__file__)
     for chemin in (script, sys.executable):
         if any(c in chemin for c in '"`$\\'):
@@ -873,6 +995,12 @@ def installer_lanceur(log=print, tk=False):
 
 def dossier_bureau():
     # Dossier du bureau (« Bureau » sur un système en français)
+    if WINDOWS:
+        try:  # le vrai bureau, même s'il est déplacé dans OneDrive
+            return powershell("[Environment]::GetFolderPath('Desktop')") or None
+        except Exception:
+            chemin = os.path.join(os.path.expanduser("~"), "Desktop")
+            return chemin if os.path.isdir(chemin) else None
     try:
         r = subprocess.run(["xdg-user-dir", "DESKTOP"], capture_output=True, text=True)
         chemin = r.stdout.strip()
@@ -889,7 +1017,7 @@ def dossier_bureau():
 
 def installer_raccourci_bureau(log=print):
     # Copie le lanceur du menu sur le bureau (le crée d'abord s'il manque ou est périmé)
-    if lanceur_installe() != os.path.abspath(__file__):
+    if not meme_chemin(lanceur_installe(), cible_programme()):
         if not installer_lanceur(log):
             return False
     bureau = dossier_bureau()
@@ -897,10 +1025,11 @@ def installer_raccourci_bureau(log=print):
         log(_("Dossier du bureau introuvable."))
         return False
     os.makedirs(bureau, exist_ok=True)
-    cible = os.path.join(bureau, NOM_LANCEUR + ".desktop")
+    cible = os.path.join(bureau, os.path.basename(chemins_lanceur()[0]))
     shutil.copyfile(chemins_lanceur()[0], cible)
-    os.chmod(cible, 0o755)
-    if shutil.which("gio"):  # marquer le raccourci comme « de confiance » pour pouvoir le lancer
+    if not WINDOWS:
+        os.chmod(cible, 0o755)
+    if not WINDOWS and shutil.which("gio"):  # marquer le raccourci comme « de confiance » pour pouvoir le lancer
         subprocess.run(["gio", "set", "-t", "string", cible, "metadata::trusted", "true"],
                        capture_output=True)
     log(_("Raccourci créé sur le bureau : ") + cible)
@@ -958,6 +1087,8 @@ def bibliotheques_exr_ok():
 
 def etat_dependances():
     # Liste de (nom affiché, installé ?)
+    if WINDOWS:  # sous Windows, le .exe contient déjà Python et ses modules
+        return [("Compressonator CLI 4.6.0", os.path.exists(COMPRESSONATOR))]
     etat = [(p, paquet_installe(p)) for p in PAQUETS_APT]
     etat.append(("Compressonator CLI 4.6.0", os.path.exists(COMPRESSONATOR)))
     etat.append((_("Bibliothèques OpenEXR 2.5 (pour Compressonator)"), bibliotheques_exr_ok()))
@@ -966,12 +1097,13 @@ def etat_dependances():
 
 def dossiers_telechargements():
     dossiers = []
-    try:
-        res = subprocess.run(["xdg-user-dir", "DOWNLOAD"], capture_output=True, text=True)
-        if res.returncode == 0 and res.stdout.strip():
-            dossiers.append(res.stdout.strip())
-    except OSError:
-        pass
+    if not WINDOWS:
+        try:
+            res = subprocess.run(["xdg-user-dir", "DOWNLOAD"], capture_output=True, text=True)
+            if res.returncode == 0 and res.stdout.strip():
+                dossiers.append(res.stdout.strip())
+        except OSError:
+            pass
     for nom in ("~/Téléchargements", "~/Downloads"):
         dossiers.append(os.path.expanduser(nom))
     return [d for i, d in enumerate(dossiers) if os.path.isdir(d) and d not in dossiers[:i]]
@@ -997,7 +1129,55 @@ def obtenir_deb(nom, adresses, dossier_tmp, log):
                        "ton dossier Téléchargements, puis relance l'installation."))
 
 
+def installer_compressonator_windows(log):
+    # Télécharge le zip de Compressonator (environ 76 Mo) et l'extrait dans le dossier du programme
+    global COMPRESSONATOR, DOSSIER_COMPRESSONATOR
+    if os.path.exists(COMPRESSONATOR):
+        log(_("Tout est déjà installé."))
+        return
+    nom_zip = NOM_CMP_WIN + ".zip"
+    os.makedirs(DOSSIER_APPLI, exist_ok=True)
+    dossier_tmp = tempfile.mkdtemp(prefix="convert_dds_")
+    try:
+        zip_cmp = None
+        for dossier in dossiers_telechargements():
+            if os.path.isfile(os.path.join(dossier, nom_zip)):
+                zip_cmp = os.path.join(dossier, nom_zip)
+                log(_("  Trouvé : ") + zip_cmp)
+                break
+        if zip_cmp is None:
+            zip_cmp = os.path.join(dossier_tmp, nom_zip)
+            log(_("Téléchargement de Compressonator (environ 76 Mo)…"))
+            with urllib.request.urlopen(ZIP_CMP_WIN, timeout=60) as rep, open(zip_cmp, "wb") as f:
+                total, palier = 0, 0
+                while True:
+                    morceau = rep.read(1 << 20)
+                    if not morceau:
+                        break
+                    f.write(morceau)
+                    total += len(morceau)
+                    if total >= palier + (10 << 20):
+                        palier = total
+                        log("  " + str(total >> 20) + " Mo")
+        log(_("Extraction dans ") + DOSSIER_APPLI + "…")
+        with zipfile.ZipFile(zip_cmp) as z:
+            z.extractall(DOSSIER_APPLI)
+        COMPRESSONATOR = os.path.join(DOSSIER_APPLI, NOM_CMP_WIN, "compressonatorcli.exe")
+        DOSSIER_COMPRESSONATOR = os.path.dirname(COMPRESSONATOR)
+        if not os.path.exists(COMPRESSONATOR):
+            raise RuntimeError(_("compressonatorcli.exe absent du zip"))
+        log(_("Installation terminée."))
+    except Exception as e:
+        log(_("ERREUR : ") + str(e))
+        log(_("Tu peux aussi télécharger le zip à la main dans ton dossier Téléchargements : ")
+            + ZIP_CMP_WIN)
+    finally:
+        shutil.rmtree(dossier_tmp, ignore_errors=True)
+
+
 def installer_dependances(log):
+    if WINDOWS:
+        return installer_compressonator_windows(log)
     manquants = [p for p in PAQUETS_APT if not paquet_installe(p)]
     besoin_cmp = not os.path.exists(COMPRESSONATOR)
     besoin_exr = besoin_cmp or not bibliotheques_exr_ok()
@@ -1057,7 +1237,7 @@ def installer_dependances(log):
 def selection_systeme(args, depart):
     # Renvoie la liste des chemins choisis, [] si l'utilisateur annule,
     # ou None si zenity n'est pas utilisable (on utilisera alors le sélecteur de Tk).
-    if shutil.which("zenity") is None:
+    if WINDOWS or shutil.which("zenity") is None:
         return None
     cmd = ["zenity", "--file-selection"] + args
     if depart and os.path.isdir(depart):
@@ -1122,6 +1302,15 @@ def lancer_fenetre_tk():
     import tkinter as tk
     from tkinter import filedialog, ttk
 
+    if WINDOWS:
+        try:
+            import ctypes
+            # Texte net sur les écrans agrandis (125 %, 150 %…)
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)
+            # Icône du programme dans la barre des tâches (au lieu de celle de Python)
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("iky_tg.ConvertDDS")
+        except Exception:
+            pass
     fenetre = tk.Tk(className=CLASSE_FENETRE)
     fenetre.title(_("Convertisseur PNG <-> DDS (MSFS 2020 / 2024)"))
     try:
@@ -1134,7 +1323,8 @@ def lancer_fenetre_tk():
         fenetre.icones = icones  # garder une référence pour que l'image ne disparaisse pas
     except Exception:
         pass  # l'icône est purement décorative
-    fenetre.geometry("780x820")
+    if not WINDOWS:
+        fenetre.geometry("780x820")  # sous Windows, la fenêtre prend la taille de son contenu
 
     fichiers = []
     messages = queue.Queue()
@@ -1156,7 +1346,10 @@ def lancer_fenetre_tk():
                          background=fenetre.cget("background"))
     barre_aide = ttk.Scrollbar(page_aide, command=texte_aide.yview)
     texte_aide.config(yscrollcommand=barre_aide.set)
-    texte_aide.tag_configure("titre", font=("TkDefaultFont", 10, "bold"))
+    from tkinter import font as tkfont
+    police_titre = tkfont.nametofont("TkDefaultFont").copy()
+    police_titre.configure(weight="bold")
+    texte_aide.tag_configure("titre", font=police_titre)
     for titre, contenu in AIDE:
         texte_aide.insert("end", _(titre) + "\n", "titre")
         texte_aide.insert("end", _(contenu) + "\n\n")
@@ -1177,6 +1370,7 @@ def lancer_fenetre_tk():
         choix = selection_systeme(ARGS_FICHIERS, dernier["dossier"])
         if choix is None:  # zenity indisponible : sélecteur de secours
             choix = filedialog.askopenfilenames(
+                initialdir=dernier["dossier"] or None,
                 title=_("Choisir des fichiers"),
                 filetypes=[("Textures", "*.png *.PNG *.dds *.DDS"), (_("Tous les fichiers"), "*")],
             )
@@ -1251,7 +1445,8 @@ def lancer_fenetre_tk():
     def choisir_dossier():
         choix = selection_systeme(ARGS_DOSSIER, dossier_sortie.get() or dernier["dossier"])
         if choix is None:  # zenity indisponible : sélecteur de secours
-            d = filedialog.askdirectory(title=_("Choisir le dossier de sortie"))
+            d = filedialog.askdirectory(title=_("Choisir le dossier de sortie"),
+                                        initialdir=dossier_sortie.get() or dernier["dossier"] or None)
             choix = [d] if d else []
         if choix:
             dossier_sortie.set(choix[0])
@@ -1272,7 +1467,8 @@ def lancer_fenetre_tk():
     def choisir_racine():
         choix = selection_systeme(ARGS_RACINE, racine_livree.get() or dernier["dossier"])
         if choix is None:  # zenity indisponible : sélecteur de secours
-            d = filedialog.askdirectory(title=_("Choisir le dossier racine de la livrée"))
+            d = filedialog.askdirectory(title=_("Choisir le dossier racine de la livrée"),
+                                        initialdir=racine_livree.get() or dernier["dossier"] or None)
             choix = [d] if d else []
         if choix:
             racine_livree.set(choix[0])
@@ -1297,11 +1493,15 @@ def lancer_fenetre_tk():
     boutons_dep = ttk.Frame(cadre_dep)
     boutons_dep.pack(fill="x", pady=(6, 0))
     ttk.Label(cadre_dep, wraplength=680, text=_(
+        "Compressonator (environ 76 Mo) est téléchargé depuis GitHub et installé dans ton "
+        "dossier utilisateur, sans droits administrateur. Un zip déjà présent dans "
+        "Téléchargements est réutilisé.") if WINDOWS else _(
         "Ton mot de passe sera demandé. Les fichiers .deb déjà présents dans "
         "Téléchargements sont réutilisés, sinon ils sont téléchargés.")).pack(anchor="w", pady=(6, 0))
 
     # Onglet Paramètres : lanceur
-    cadre_lanceur = ttk.LabelFrame(page_param, text=_("Lanceur dans le menu des applications"),
+    cadre_lanceur = ttk.LabelFrame(page_param, text=_("Raccourci dans le menu Démarrer") if WINDOWS
+                                   else _("Lanceur dans le menu des applications"),
                                    padding=8)
     cadre_lanceur.pack(fill="x", pady=(10, 0))
     etat_lanceur = ttk.Label(cadre_lanceur, wraplength=680, justify="left")
@@ -1318,9 +1518,14 @@ def lancer_fenetre_tk():
                      fg="#2a8a2a" if ok else "#cc2222").pack(anchor="w")
         cible = lanceur_installe()
         if cible is None:
-            texte = _("Aucun lanceur dans le menu.")
-        elif cible == os.path.abspath(__file__):
-            texte = _("✔  Lanceur présent dans le menu (chercher « Convertisseur »).")
+            texte = _("Aucun raccourci dans le menu Démarrer.") if WINDOWS \
+                else _("Aucun lanceur dans le menu.")
+        elif meme_chemin(cible, cible_programme()):
+            texte = _("✔  Raccourci présent dans le menu Démarrer (chercher « Convertisseur »).") \
+                if WINDOWS else _("✔  Lanceur présent dans le menu (chercher « Convertisseur »).")
+        elif WINDOWS:
+            texte = (_("Attention : le raccourci pointe vers un autre emplacement :\n") + cible
+                     + _("\nClique sur « Créer le raccourci » pour le mettre à jour."))
         else:
             texte = (_("Attention : le lanceur pointe vers un autre emplacement :\n") + cible
                      + _("\nClique sur « Créer le lanceur » pour le mettre à jour."))
@@ -1349,9 +1554,10 @@ def lancer_fenetre_tk():
     bouton_installer = ttk.Button(boutons_dep, text=_("Installer ce qui manque"),
                                   command=lambda: lancer_installation())
     bouton_installer.pack(side="left", padx=6)
-    ttk.Button(boutons_lanceur, text=_("Créer le lanceur"),
+    ttk.Button(boutons_lanceur, text=_("Créer le raccourci") if WINDOWS else _("Créer le lanceur"),
                command=lambda: action_lanceur(installer_lanceur)).pack(side="left")
-    ttk.Button(boutons_lanceur, text=_("Supprimer le lanceur"),
+    ttk.Button(boutons_lanceur,
+               text=_("Supprimer le raccourci") if WINDOWS else _("Supprimer le lanceur"),
                command=lambda: action_lanceur(retirer_lanceur)).pack(side="left", padx=6)
     ttk.Button(boutons_lanceur, text=_("Créer un raccourci sur le bureau"),
                command=lambda: action_lanceur(installer_raccourci_bureau)).pack(side="left")
@@ -1698,7 +1904,7 @@ def lancer_fenetre_gtk():
                                   + GLib.markup_escape_text(nom) + "</b>" + _(" (manquant)"))
             self.etat_dep.set_markup("\n".join(lignes))
             cible = lanceur_installe()
-            script = os.path.abspath(__file__)
+            script = cible_programme()
             if cible is None:
                 texte = _("Aucun lanceur dans le menu.")
             elif cible == script:
@@ -1901,7 +2107,7 @@ def lancer_fenetre_gtk():
 
 def lancer_fenetre():
     # Interface GTK (thème de Mint) par défaut ; interface Tk avec --tk ou si GTK est absent.
-    if "--tk" not in sys.argv:
+    if "--tk" not in sys.argv and not WINDOWS:
         try:
             import gi
             gi.require_version("Gtk", "3.0")
