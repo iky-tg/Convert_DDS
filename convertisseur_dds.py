@@ -78,7 +78,7 @@ ANGLAIS = {
     "Supprimé : ": "Removed: ",
     "Lanceur retiré.": "Launcher removed.",
     "Convertisseur DDS": "DDS Converter",
-    "Convertir des textures PNG et DDS pour MSFS 2020": "Convert PNG and DDS textures for MSFS 2020",
+    "Convertir des textures PNG et DDS pour MSFS 2020 et 2024": "Convert PNG and DDS textures for MSFS 2020 and 2024",
     # Dépendances
     "Bibliothèques OpenEXR 2.5 (pour Compressonator)": "OpenEXR 2.5 libraries (for Compressonator)",
     "  Trouvé : ": "  Found: ",
@@ -114,11 +114,11 @@ ANGLAIS = {
     "Ouvrir": "Open",
     "Choisir": "Select",
     # Fenêtre
-    "Convertisseur PNG <-> DDS (MSFS 2020)": "PNG <-> DDS Converter (MSFS 2020)",
+    "Convertisseur PNG <-> DDS (MSFS 2020 / 2024)": "PNG <-> DDS Converter (MSFS 2020 / 2024)",
     "<span size='x-large' weight='bold'>Convertisseur PNG ⇄ DDS</span>\n"
-    "<span alpha='70%'>Textures de livrées pour MSFS 2020 · par iky_tg</span>":
+    "<span alpha='70%'>Textures de livrées pour MSFS 2020 et 2024 · par iky_tg</span>":
         "<span size='x-large' weight='bold'>PNG ⇄ DDS Converter</span>\n"
-        "<span alpha='70%'>Livery textures for MSFS 2020 · by iky_tg</span>",
+        "<span alpha='70%'>Livery textures for MSFS 2020 and 2024 · by iky_tg</span>",
     "Paramètres": "Settings",
     "Fichiers à convertir (PNG ou DDS) :": "Files to convert (PNG or DDS):",
     "Fichiers à convertir (PNG ou DDS)": "Files to convert (PNG or DDS)",
@@ -131,9 +131,9 @@ ANGLAIS = {
     "Écraser les fichiers existants": "Overwrite existing files",
     "Dossier de sortie (vide = dossier d'origine) :": "Output folder (empty = source folder):",
     "Norm : mipmaps comme les originaux (moyenne simple)": "Norm: mipmaps like the originals (simple average)",
-    "Coché : mipmaps calculées comme celles des norm d'origine du Quasar.\n"
+    "Coché : mipmaps calculées comme celles des norm d'origine des avions.\n"
     "Décoché : normales renormalisées à chaque réduction (relief fin plus marqué de loin).":
-        "Ticked: mipmaps computed like those of the Quasar's original norm maps.\n"
+        "Ticked: mipmaps computed like those of the aircraft's original norm maps.\n"
         "Unticked: normals renormalised at each reduction (fine relief more visible from afar).",
     "Livrée (layout.json)": "Livery (layout.json)",
     "Dossier racine de la livrée (celui qui contient manifest.json) :":
@@ -176,6 +176,112 @@ ANGLAIS = {
         "Warning: the launcher points to another location:\n",
     "\nClique sur « Créer le lanceur » pour le mettre à jour.": "\nClick “Create launcher” to update it.",
     "ERREUR lanceur : ": "Launcher ERROR: ",
+    "Créer un raccourci sur le bureau": "Create a desktop shortcut",
+    "Dossier du bureau introuvable.": "Desktop folder not found.",
+    "Raccourci créé sur le bureau : ": "Desktop shortcut created: ",
+    # Explications des formats et onglet Aide
+    "Aide": "Help",
+    "Couleurs de la livrée, sans transparence (ou tout ou rien). Fichier léger. "
+    "Suffisant pour la plupart des livrées.":
+        "Livery colours, no transparency (or all-or-nothing). Small file. "
+        "Enough for most liveries.",
+    "Couleurs avec transparence progressive (vitres teintées, bords adoucis). "
+    "Fichier deux fois plus lourd que BC1.":
+        "Colours with smooth transparency (tinted windows, soft edges). "
+        "File twice as large as BC1.",
+    "Couleurs en haute qualité, avec ou sans transparence : dégradés et petits "
+    "textes plus nets. Même poids que BC3, conversion plus lente.":
+        "High-quality colours, with or without transparency: sharper gradients and "
+        "small text. Same size as BC3, slower conversion.",
+    "Carte de normales : le relief (rivets, tôles, joints). "
+    "Format BC5 signé attendu par MSFS.":
+        "Normal map: surface relief (rivets, panels, seams). "
+        "Signed BC5 format expected by MSFS.",
+    "Carte « comp » : occlusion, rugosité et métal réunis dans une seule image. "
+    "Fichier léger.":
+        "“comp” map: occlusion, roughness and metal packed into one image. Small file.",
+    "Carte « comp » en haute qualité : passages plus propres entre zones mates "
+    "et brillantes.":
+        "High-quality “comp” map: cleaner transitions between matte and glossy areas.",
+    "Zones qui brillent la nuit (fenêtres, logos éclairés). Fichier léger.":
+        "Areas that glow at night (windows, lit logos). Small file.",
+    "Zones lumineuses en haute qualité : halos et dégradés sans paliers.":
+        "High-quality glowing areas: halos and gradients without banding.",
+    "Transforme un DDS en PNG pour le retoucher (GIMP…). "
+    "Les norm sont décodées correctement.":
+        "Turns a DDS into a PNG for editing (GIMP…). Normal maps are decoded correctly.",
+    "Les types de textures d'une livrée": "Texture types in a livery",
+    "Le nom du fichier indique son rôle : albd (couleurs), norm (relief), comp (aspect "
+    "de la surface) et emis (lumières). Chaque type a son propre format DDS.":
+        "The file name tells its role: albd (colours), norm (relief), comp (surface "
+        "look) and emis (lights). Each type has its own DDS format.",
+    "albd : les couleurs (albedo)": "albd: colours (albedo)",
+    "C'est la peinture de l'avion.\n"
+    "• BC1 : léger, sans transparence progressive (un pixel est soit visible, soit "
+    "invisible). Suffisant pour la plupart des livrées.\n"
+    "• BC3 : pour une transparence progressive (vitres teintées, bords adoucis).\n"
+    "• BC7 : meilleure qualité (dégradés, petits textes, logos fins), avec ou sans "
+    "transparence. Fichier deux fois plus lourd que BC1.\n"
+    "Le json indique « HasTransp » si l'image est transparente (réglage « auto »).":
+        "This is the aircraft's paint.\n"
+        "• BC1: small, no smooth transparency (a pixel is either visible or "
+        "invisible). Enough for most liveries.\n"
+        "• BC3: for smooth transparency (tinted windows, soft edges).\n"
+        "• BC7: best quality (gradients, small text, fine logos), with or without "
+        "transparency. File twice as large as BC1.\n"
+        "The json gets “HasTransp” if the image is transparent (“auto” setting).",
+    "norm : le relief (normal map)": "norm: relief (normal map)",
+    "Image bleu-violet qui simule les petits reliefs : rivets, jointures des tôles, "
+    "trappes. MSFS attend un format particulier, le BC5 signé, que paint.net et GIMP "
+    "lisent ou écrivent mal (norm trop claires, effet baveux). Le programme l'encode "
+    "et le décode lui-même.":
+        "Blue-purple image that fakes small details: rivets, panel seams, hatches. "
+        "MSFS expects a special format, signed BC5, which paint.net and GIMP read or "
+        "write badly (maps too light, smeared look). This program encodes and decodes "
+        "it itself.",
+    "comp : l'aspect de la surface": "comp: surface look",
+    "Trois informations rangées dans les canaux de couleur d'une seule image :\n"
+    "• rouge = occlusion (ombres dans les creux),\n"
+    "• vert = rugosité (noir = brillant, blanc = mat),\n"
+    "• bleu = métal (noir = peinture, blanc = métal nu).\n"
+    "Elle est enregistrée sans correction gamma. BC1 suffit en général ; BC7 évite les "
+    "taches sur les dégradés de brillance.":
+        "Three pieces of information stored in the colour channels of one image:\n"
+        "• red = occlusion (shadows in recesses),\n"
+        "• green = roughness (black = glossy, white = matte),\n"
+        "• blue = metal (black = paint, white = bare metal).\n"
+        "It is saved without gamma correction. BC1 is usually enough; BC7 avoids "
+        "blotches on glossiness gradients.",
+    "emis : les lumières": "emis: lights",
+    "Les parties qui brillent d'elles-mêmes la nuit (fenêtres de cabine, logo éclairé). "
+    "Noir = pas de lumière. BC1 suffit en général ; BC7 pour des halos plus doux.":
+        "Parts that glow by themselves at night (cabin windows, lit logo). "
+        "Black = no light. BC1 is usually enough; BC7 for softer halos.",
+    "png : revenir à une image modifiable": "png: back to an editable image",
+    "Convertit un DDS (n'importe lequel ci-dessus) en PNG, pour le retoucher dans GIMP "
+    "ou Blender, puis le reconvertir en DDS.":
+        "Converts a DDS (any of the above) to PNG, to edit it in GIMP or Blender, "
+        "then convert it back to DDS.",
+    "Lequel choisir ?": "Which one to choose?",
+    "• Garder le même format que la texture d'origine que tu remplaces : c'est le plus sûr.\n"
+    "• Peinture simple : albd1. Peinture avec beaucoup de détails fins : albd7.\n"
+    "• Transparence progressive : albd3 ou albd7.\n"
+    "• Relief : toujours norm.\n"
+    "• comp et emis : BC1, sauf si des paliers ou des taches apparaissent.":
+        "• Keep the same format as the original texture you replace: the safest choice.\n"
+        "• Simple paint: albd1. Paint with lots of fine detail: albd7.\n"
+        "• Smooth transparency: albd3 or albd7.\n"
+        "• Relief: always norm.\n"
+        "• comp and emis: BC1, unless banding or blotches appear.",
+    "Le fichier .PNG.DDS.json": "The .PNG.DDS.json file",
+    "MSFS en a besoin à côté de chaque texture, sinon elle apparaît en damier rose. "
+    "Le programme le crée avec les bons indicateurs selon le type.":
+        "MSFS needs it next to each texture, otherwise it shows as a pink checkerboard. "
+        "The program writes it with the right flags for each type.",
+    "Versions de plus en plus petites de la texture, utilisées quand l'avion est vu de "
+    "loin. Elles sont toujours générées.":
+        "Smaller and smaller versions of the texture, used when the aircraft is seen "
+        "from afar. They are always generated.",
 }
 
 
@@ -199,6 +305,71 @@ FORMATS = {
     "emis (BC7)": ("emis", "BC7S"),
     "png (depuis un DDS)": ("png", None),
 }
+
+# Courte explication affichée sous la liste des formats (onglet Conversion)
+EXPLICATIONS = {
+    "albd1 (BC1)": "Couleurs de la livrée, sans transparence (ou tout ou rien). Fichier léger. "
+                   "Suffisant pour la plupart des livrées.",
+    "albd3 (BC3)": "Couleurs avec transparence progressive (vitres teintées, bords adoucis). "
+                   "Fichier deux fois plus lourd que BC1.",
+    "albd7 (BC7)": "Couleurs en haute qualité, avec ou sans transparence : dégradés et petits "
+                   "textes plus nets. Même poids que BC3, conversion plus lente.",
+    "norm (BC5 signé)": "Carte de normales : le relief (rivets, tôles, joints). "
+                        "Format BC5 signé attendu par MSFS.",
+    "comp (BC1)": "Carte « comp » : occlusion, rugosité et métal réunis dans une seule image. "
+                  "Fichier léger.",
+    "comp (BC7)": "Carte « comp » en haute qualité : passages plus propres entre zones mates "
+                  "et brillantes.",
+    "emis (BC1)": "Zones qui brillent la nuit (fenêtres, logos éclairés). Fichier léger.",
+    "emis (BC7)": "Zones lumineuses en haute qualité : halos et dégradés sans paliers.",
+    "png (depuis un DDS)": "Transforme un DDS en PNG pour le retoucher (GIMP…). "
+                           "Les norm sont décodées correctement.",
+}
+
+# Contenu de l'onglet Aide : (titre, texte)
+AIDE = [
+    ("Les types de textures d'une livrée",
+     "Le nom du fichier indique son rôle : albd (couleurs), norm (relief), comp (aspect "
+     "de la surface) et emis (lumières). Chaque type a son propre format DDS."),
+    ("albd : les couleurs (albedo)",
+     "C'est la peinture de l'avion.\n"
+     "• BC1 : léger, sans transparence progressive (un pixel est soit visible, soit "
+     "invisible). Suffisant pour la plupart des livrées.\n"
+     "• BC3 : pour une transparence progressive (vitres teintées, bords adoucis).\n"
+     "• BC7 : meilleure qualité (dégradés, petits textes, logos fins), avec ou sans "
+     "transparence. Fichier deux fois plus lourd que BC1.\n"
+     "Le json indique « HasTransp » si l'image est transparente (réglage « auto »)."),
+    ("norm : le relief (normal map)",
+     "Image bleu-violet qui simule les petits reliefs : rivets, jointures des tôles, "
+     "trappes. MSFS attend un format particulier, le BC5 signé, que paint.net et GIMP "
+     "lisent ou écrivent mal (norm trop claires, effet baveux). Le programme l'encode "
+     "et le décode lui-même."),
+    ("comp : l'aspect de la surface",
+     "Trois informations rangées dans les canaux de couleur d'une seule image :\n"
+     "• rouge = occlusion (ombres dans les creux),\n"
+     "• vert = rugosité (noir = brillant, blanc = mat),\n"
+     "• bleu = métal (noir = peinture, blanc = métal nu).\n"
+     "Elle est enregistrée sans correction gamma. BC1 suffit en général ; BC7 évite les "
+     "taches sur les dégradés de brillance."),
+    ("emis : les lumières",
+     "Les parties qui brillent d'elles-mêmes la nuit (fenêtres de cabine, logo éclairé). "
+     "Noir = pas de lumière. BC1 suffit en général ; BC7 pour des halos plus doux."),
+    ("png : revenir à une image modifiable",
+     "Convertit un DDS (n'importe lequel ci-dessus) en PNG, pour le retoucher dans GIMP "
+     "ou Blender, puis le reconvertir en DDS."),
+    ("Lequel choisir ?",
+     "• Garder le même format que la texture d'origine que tu remplaces : c'est le plus sûr.\n"
+     "• Peinture simple : albd1. Peinture avec beaucoup de détails fins : albd7.\n"
+     "• Transparence progressive : albd3 ou albd7.\n"
+     "• Relief : toujours norm.\n"
+     "• comp et emis : BC1, sauf si des paliers ou des taches apparaissent."),
+    ("Le fichier .PNG.DDS.json",
+     "MSFS en a besoin à côté de chaque texture, sinon elle apparaît en damier rose. "
+     "Le programme le crée avec les bons indicateurs selon le type."),
+    ("Mipmaps",
+     "Versions de plus en plus petites de la texture, utilisées quand l'avion est vu de "
+     "loin. Elles sont toujours générées."),
+]
 
 # Indicateurs du fichier .json selon le type de texture
 FLAGS_BASE = ["FL_BITMAP_COMPRESSION", "FL_BITMAP_MIPMAP"]
@@ -681,7 +852,7 @@ def installer_lanceur(log=print, tk=False):
         "[Desktop Entry]\n"
         "Type=Application\n"
         "Name=" + _("Convertisseur DDS") + "\n"
-        "Comment=" + _("Convertir des textures PNG et DDS pour MSFS 2020") + "\n"
+        "Comment=" + _("Convertir des textures PNG et DDS pour MSFS 2020 et 2024") + "\n"
         "Exec=" + exec_cmd + "\n"
         "Icon=" + fichier_icone + "\n"
         "Terminal=false\n"
@@ -697,6 +868,42 @@ def installer_lanceur(log=print, tk=False):
     log(_("Lanceur installé : ") + fichier_desktop)
     log(_("Il pointe vers : ") + script)
     log(_("Ne déplace plus ce script ensuite, sinon recrée le lanceur depuis son nouvel emplacement."))
+    return True
+
+
+def dossier_bureau():
+    # Dossier du bureau (« Bureau » sur un système en français)
+    try:
+        r = subprocess.run(["xdg-user-dir", "DESKTOP"], capture_output=True, text=True)
+        chemin = r.stdout.strip()
+        if r.returncode == 0 and chemin and chemin != os.path.expanduser("~"):
+            return chemin
+    except OSError:
+        pass
+    for nom in ("Bureau", "Desktop"):
+        chemin = os.path.expanduser("~/" + nom)
+        if os.path.isdir(chemin):
+            return chemin
+    return None
+
+
+def installer_raccourci_bureau(log=print):
+    # Copie le lanceur du menu sur le bureau (le crée d'abord s'il manque ou est périmé)
+    if lanceur_installe() != os.path.abspath(__file__):
+        if not installer_lanceur(log):
+            return False
+    bureau = dossier_bureau()
+    if not bureau:
+        log(_("Dossier du bureau introuvable."))
+        return False
+    os.makedirs(bureau, exist_ok=True)
+    cible = os.path.join(bureau, NOM_LANCEUR + ".desktop")
+    shutil.copyfile(chemins_lanceur()[0], cible)
+    os.chmod(cible, 0o755)
+    if shutil.which("gio"):  # marquer le raccourci comme « de confiance » pour pouvoir le lancer
+        subprocess.run(["gio", "set", "-t", "string", cible, "metadata::trusted", "true"],
+                       capture_output=True)
+    log(_("Raccourci créé sur le bureau : ") + cible)
     return True
 
 
@@ -916,7 +1123,7 @@ def lancer_fenetre_tk():
     from tkinter import filedialog, ttk
 
     fenetre = tk.Tk(className=CLASSE_FENETRE)
-    fenetre.title(_("Convertisseur PNG <-> DDS (MSFS 2020)"))
+    fenetre.title(_("Convertisseur PNG <-> DDS (MSFS 2020 / 2024)"))
     try:
         icones = []
         for taille in (256, 64, 32):
@@ -943,6 +1150,19 @@ def lancer_fenetre_tk():
     page_param = ttk.Frame(onglets, padding=8)
     onglets.add(page_conv, text="Conversion")
     onglets.add(page_param, text=_("Paramètres"))
+    page_aide = ttk.Frame(onglets, padding=8)
+    onglets.add(page_aide, text=_("Aide"))
+    texte_aide = tk.Text(page_aide, wrap="word", relief="flat", padx=8, pady=6,
+                         background=fenetre.cget("background"))
+    barre_aide = ttk.Scrollbar(page_aide, command=texte_aide.yview)
+    texte_aide.config(yscrollcommand=barre_aide.set)
+    texte_aide.tag_configure("titre", font=("TkDefaultFont", 10, "bold"))
+    for titre, contenu in AIDE:
+        texte_aide.insert("end", _(titre) + "\n", "titre")
+        texte_aide.insert("end", _(contenu) + "\n\n")
+    texte_aide.config(state="disabled")
+    texte_aide.pack(side="left", fill="both", expand=True)
+    barre_aide.pack(side="right", fill="y")
 
     ttk.Label(page_conv, text=_("Fichiers à convertir (PNG ou DDS) :")).pack(anchor="w")
     zone_liste = ttk.Frame(page_conv)
@@ -990,21 +1210,25 @@ def lancer_fenetre_tk():
     choix_format = tk.StringVar(value=_("albd7 (BC7)"))
     ttk.Combobox(options, textvariable=choix_format, values=list(noms_formats),
                  state="readonly", width=24).grid(row=0, column=1, sticky="w", padx=6)
+    explication = ttk.Label(options, wraplength=600, justify="left", foreground="#666666")
+    explication.grid(row=1, column=0, columnspan=3, sticky="w", pady=(2, 4))
 
     avec_json = tk.BooleanVar(value=True)
     case_json = ttk.Checkbutton(options, text=_("Créer aussi le fichier .PNG.DDS.json"),
                                 variable=avec_json)
-    case_json.grid(row=1, column=0, columnspan=2, sticky="w", pady=2)
+    case_json.grid(row=2, column=0, columnspan=2, sticky="w", pady=2)
 
-    ttk.Label(options, text=_("Albedo transparent (json) :")).grid(row=2, column=0, sticky="w")
+    ttk.Label(options, text=_("Albedo transparent (json) :")).grid(row=3, column=0, sticky="w")
     noms_transp = {_(v): v for v in ("auto", "oui", "non")}
     choix_transp = tk.StringVar(value=_("auto"))
     liste_transp = ttk.Combobox(options, textvariable=choix_transp, values=list(noms_transp),
                                 state="readonly", width=8)
-    liste_transp.grid(row=2, column=1, sticky="w", padx=6)
+    liste_transp.grid(row=3, column=1, sticky="w", padx=6)
 
-    def maj_options(*_):
-        type_tex = FORMATS[noms_formats[choix_format.get()]][0]
+    def maj_options(*_args):
+        nom = noms_formats[choix_format.get()]
+        type_tex = FORMATS[nom][0]
+        explication.config(text=_(EXPLICATIONS[nom]))
         # Pas de json pour une conversion vers PNG ; la transparence ne concerne que les albedo
         case_json.config(state="disabled" if type_tex == "png" else "normal")
         liste_transp.config(state="readonly" if type_tex == "albd" else "disabled")
@@ -1014,13 +1238,13 @@ def lancer_fenetre_tk():
 
     ecraser = tk.BooleanVar(value=False)
     ttk.Checkbutton(options, text=_("Écraser les fichiers existants"),
-                    variable=ecraser).grid(row=3, column=0, columnspan=2, sticky="w", pady=2)
+                    variable=ecraser).grid(row=4, column=0, columnspan=2, sticky="w", pady=2)
 
     ttk.Label(options, text=_("Dossier de sortie (vide = dossier d'origine) :")).grid(
-        row=4, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        row=5, column=0, columnspan=2, sticky="w", pady=(6, 0))
     dossier_sortie = tk.StringVar(value="")
     ligne_dossier = ttk.Frame(options)
-    ligne_dossier.grid(row=5, column=0, columnspan=3, sticky="we")
+    ligne_dossier.grid(row=6, column=0, columnspan=3, sticky="we")
     ttk.Entry(ligne_dossier, textvariable=dossier_sortie, width=60).pack(
         side="left", fill="x", expand=True)
 
@@ -1129,6 +1353,8 @@ def lancer_fenetre_tk():
                command=lambda: action_lanceur(installer_lanceur)).pack(side="left")
     ttk.Button(boutons_lanceur, text=_("Supprimer le lanceur"),
                command=lambda: action_lanceur(retirer_lanceur)).pack(side="left", padx=6)
+    ttk.Button(boutons_lanceur, text=_("Créer un raccourci sur le bureau"),
+               command=lambda: action_lanceur(installer_raccourci_bureau)).pack(side="left")
 
     zone_log = ttk.Frame(cadre)
     zone_log.pack(fill="both", expand=True, pady=(8, 0))
@@ -1231,7 +1457,7 @@ def lancer_fenetre_gtk():
 
     class Fenetre(Gtk.Window):
         def __init__(self):
-            super().__init__(title=_("Convertisseur PNG <-> DDS (MSFS 2020)"))
+            super().__init__(title=_("Convertisseur PNG <-> DDS (MSFS 2020 / 2024)"))
             try:
                 affichage = Gdk.Display.get_default()
                 ecran = affichage.get_primary_monitor() or affichage.get_monitor(0)
@@ -1261,7 +1487,7 @@ def lancer_fenetre_gtk():
             titre = Gtk.Label(xalign=0)
             titre.set_markup(
                 _("<span size='x-large' weight='bold'>Convertisseur PNG ⇄ DDS</span>\n"
-                "<span alpha='70%'>Textures de livrées pour MSFS 2020 · par iky_tg</span>"))
+                "<span alpha='70%'>Textures de livrées pour MSFS 2020 et 2024 · par iky_tg</span>"))
             entete.pack_start(titre, True, True, 0)
             principal.pack_start(entete, False, False, 0)
 
@@ -1271,6 +1497,7 @@ def lancer_fenetre_gtk():
             page_conv.set_border_width(10)
             onglets.append_page(page_conv, Gtk.Label(label="Conversion"))
             onglets.append_page(self.creer_page_parametres(), Gtk.Label(label=_("Paramètres")))
+            onglets.append_page(self.creer_page_aide(), Gtk.Label(label=_("Aide")))
             principal.pack_start(onglets, True, True, 0)
 
             # Liste des fichiers
@@ -1310,31 +1537,36 @@ def lancer_fenetre_gtk():
             self.format.set_active(list(FORMATS).index("albd7 (BC7)"))
             self.format.set_halign(Gtk.Align.START)
             grille.attach(self.format, 1, 0, 1, 1)
+            # Courte explication du format choisi
+            self.explication = Gtk.Label(xalign=0)
+            self.explication.set_line_wrap(True)
+            self.explication.set_max_width_chars(50)
+            grille.attach(self.explication, 0, 1, 2, 1)
             self.case_json = Gtk.CheckButton(label=_("Créer aussi le fichier .PNG.DDS.json"))
             self.case_json.set_active(True)
-            grille.attach(self.case_json, 0, 1, 2, 1)
-            grille.attach(Gtk.Label(label=_("Albedo transparent (json) :"), xalign=0), 0, 2, 1, 1)
+            grille.attach(self.case_json, 0, 2, 2, 1)
+            grille.attach(Gtk.Label(label=_("Albedo transparent (json) :"), xalign=0), 0, 3, 1, 1)
             self.transp = Gtk.ComboBoxText()
             for valeur in ("auto", "oui", "non"):
                 self.transp.append_text(_(valeur))
             self.transp.set_active(0)
             self.transp.set_halign(Gtk.Align.START)
-            grille.attach(self.transp, 1, 2, 1, 1)
+            grille.attach(self.transp, 1, 3, 1, 1)
             self.ecraser = Gtk.CheckButton(label=_("Écraser les fichiers existants"))
-            grille.attach(self.ecraser, 0, 3, 2, 1)
+            grille.attach(self.ecraser, 0, 4, 2, 1)
             grille.attach(Gtk.Label(
-                label=_("Dossier de sortie (vide = dossier d'origine) :"), xalign=0), 0, 4, 2, 1)
+                label=_("Dossier de sortie (vide = dossier d'origine) :"), xalign=0), 0, 5, 2, 1)
             ligne, self.dossier = self.ligne_dossier(_("Choisir le dossier de sortie"))
-            grille.attach(ligne, 0, 5, 2, 1)
+            grille.attach(ligne, 0, 6, 2, 1)
             self.case_mips = Gtk.CheckButton(
                 label=_("Norm : mipmaps comme les originaux (moyenne simple)"))
             self.case_mips.set_active(REGLAGES["mips_norm_simples"])
             self.case_mips.set_tooltip_text(
-                _("Coché : mipmaps calculées comme celles des norm d'origine du Quasar.\n"
+                _("Coché : mipmaps calculées comme celles des norm d'origine des avions.\n"
                 "Décoché : normales renormalisées à chaque réduction (relief fin plus marqué de loin)."))
             self.case_mips.connect(
                 "toggled", lambda b: REGLAGES.__setitem__("mips_norm_simples", b.get_active()))
-            grille.attach(self.case_mips, 0, 6, 2, 1)
+            grille.attach(self.case_mips, 0, 7, 2, 1)
             rangee.pack_start(self.cadre("Conversion", grille), True, True, 0)
             self.format.connect("changed", self.maj_options)
 
@@ -1391,6 +1623,24 @@ def lancer_fenetre_gtk():
                 self.ecrire_journal(_("Seul le format norm et la conversion DDS vers PNG fonctionneront."))
                 self.ecrire_journal(_("Onglet Paramètres : bouton « Installer ce qui manque »."))
 
+        # --- Onglet Aide ------------------------------------------------
+        @staticmethod
+        def creer_page_aide():
+            boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            boite.set_border_width(14)
+            for titre, texte in AIDE:
+                etiquette = Gtk.Label(xalign=0)
+                etiquette.set_line_wrap(True)
+                etiquette.set_selectable(True)
+                etiquette.set_markup("<b>" + GLib.markup_escape_text(_(titre)) + "</b>\n"
+                                     + GLib.markup_escape_text(_(texte)) + "\n")
+                boite.pack_start(etiquette, False, False, 0)
+            defil = Gtk.ScrolledWindow()
+            defil.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            defil.set_min_content_height(300)
+            defil.add(boite)
+            return defil
+
         # --- Onglet Paramètres -----------------------------------------
         def creer_page_parametres(self):
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
@@ -1430,6 +1680,9 @@ def lancer_fenetre_gtk():
             supprimer.connect("clicked", self.supprimer_lanceur)
             boutons2.pack_start(creer, False, False, 0)
             boutons2.pack_start(supprimer, False, False, 0)
+            bureau = Gtk.Button(label=_("Créer un raccourci sur le bureau"))
+            bureau.connect("clicked", self.creer_raccourci_bureau)
+            boutons2.pack_start(bureau, False, False, 0)
             boite_lanceur.pack_start(boutons2, False, False, 0)
             page.pack_start(self.cadre(_("Lanceur dans le menu des applications"), boite_lanceur),
                             False, False, 0)
@@ -1471,6 +1724,13 @@ def lancer_fenetre_gtk():
         def creer_lanceur(self, _bouton):
             try:
                 installer_lanceur(self.ecrire_journal)
+            except Exception as e:
+                self.ecrire_journal(_("ERREUR lanceur : ") + str(e))
+            self.maj_parametres()
+
+        def creer_raccourci_bureau(self, _bouton):
+            try:
+                installer_raccourci_bureau(self.ecrire_journal)
             except Exception as e:
                 self.ecrire_journal(_("ERREUR lanceur : ") + str(e))
             self.maj_parametres()
@@ -1557,8 +1817,11 @@ def lancer_fenetre_gtk():
             self.magasin.clear()
 
         # --- Options et journal ----------------------------------------
-        def maj_options(self, *_):
-            type_tex = FORMATS[list(FORMATS)[self.format.get_active()]][0]
+        def maj_options(self, *_args):
+            nom = list(FORMATS)[self.format.get_active()]
+            type_tex = FORMATS[nom][0]
+            self.explication.set_markup(
+                "<span alpha='70%'>" + GLib.markup_escape_text(_(EXPLICATIONS[nom])) + "</span>")
             # Pas de json pour une conversion vers PNG ; la transparence ne concerne que les albedo
             self.case_json.set_sensitive(type_tex != "png")
             self.transp.set_sensitive(type_tex == "albd")

@@ -25,6 +25,7 @@ Les mipmaps sont toujours générées. Nommage : `texture.png` donne `texture.PN
 
 ## Fonctionnalités
 
+- Explication de chaque format sous la liste des formats, et onglet **Aide** (à quoi sert chaque type de texture, lequel choisir).
 - Traitement par lot, dossier de sortie au choix (vide = à côté du fichier d'origine), écrasement optionnel.
 - Fichier `.PNG.DDS.json` avec les bons indicateurs selon le type (albedo transparent détecté automatiquement).
 - Régénération du `layout.json` d'une livrée (dossier racine contenant `manifest.json`).
