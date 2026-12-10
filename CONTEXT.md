@@ -38,6 +38,8 @@ Tests : TOUS FAITS ET VALIDÉS (confirmé par l'utilisateur le 11 décembre 2026
 
 Ajouts du 11 décembre 2026 (fin de soirée) : bouton « Supprimer le raccourci du bureau » (`retirer_raccourci_bureau`) ; onglet **À propos** (GTK et Tk) : avatar de l'utilisateur intégré en base64 (`AVATAR_PNG`, PNG 144 px 96 couleurs, 8 Ko), auteur iky_tg, mention « Code écrit avec l'aide de Claude (Anthropic) », licence MIT, crédit Compressonator, lien `URL_GITHUB`.
 
+Onglet À propos réordonné : icône du programme en grand (128 px), nom, « Textures de livrées… » (`A_PROPOS_PROGRAMME`), puis avatar réduit à 96 px au-dessus de « Créé par… ». README : `README.md` en anglais (affiché par GitHub) avec lien vers `README.fr.md` en français, et inversement ; tout nouveau changement de fonctionnalité doit être reporté dans les deux.
+
 Question ouverte : mises à jour des dépendances dans le temps (paquets apt suivis par les mises à jour de Mint ; Compressonator 4.6.0 et OpenEXR 2.5 figés volontairement).
 
 ## 8. Reprendre dans une nouvelle conversation
