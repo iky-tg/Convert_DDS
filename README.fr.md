@@ -34,7 +34,7 @@ Les mipmaps sont toujours générées. Nommage : `texture.png` donne `texture.PN
 - Régénération du `layout.json` d'une livrée (dossier racine contenant `manifest.json`).
 - Interface en français ou en anglais selon la langue du système (forcer avec `--fr` ou `--en`).
 - Interface GTK 3 qui suit le thème du système, sélecteurs de fichiers natifs ; interface Tk de secours (`--tk`).
-- Onglet **Paramètres** : vérifie les dépendances, installe ce qui manque (mot de passe demandé), crée ou supprime le lanceur dans le menu des applications et le raccourci sur le bureau.
+- Onglet **Paramètres** : vérifie les dépendances, installe ce qui manque (mot de passe demandé), deux cases à cocher pour les raccourcis (menu des applications, bureau) : elles montrent si chaque raccourci existe vraiment ; cocher le crée, décocher le supprime.
 - Onglet **À propos** : auteur, licence, lien vers ce dépôt.
 - Lanceur aussi en ligne de commande : `python3 convertisseur_dds.py --installer-lanceur` (retrait : `--retirer-lanceur`).
 

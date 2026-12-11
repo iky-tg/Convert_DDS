@@ -40,6 +40,8 @@ Ajouts du 11 décembre 2026 (fin de soirée) : bouton « Supprimer le raccourci 
 
 Onglet À propos réordonné : icône du programme en grand (128 px), nom, « Textures de livrées… » (`A_PROPOS_PROGRAMME`), puis avatar réduit à 96 px au-dessus de « Créé par… ». README : `README.md` en anglais (affiché par GitHub) avec lien vers `README.fr.md` en français, et inversement ; tout nouveau changement de fonctionnalité doit être reporté dans les deux.
 
+Modification du 11 décembre 2026 (reprise) : les 4 boutons lanceur / raccourci bureau de l'onglet Paramètres sont remplacés par 2 cases à cocher (cadre « Raccourcis du programme » : « Dans le menu des applications » ou « Dans le menu Démarrer » sous Windows, et « Sur le bureau »), comme dans MSFS Addon Linker. Les cases reflètent l'état réel (`lanceur_installe()` et nouvelle fonction `raccourci_bureau_present()`), resynchronisées par `maj_parametres` ; cocher crée, décocher supprime. GTK : `on_raccourci` + drapeau `self.synchro` pour ne pas relancer l'action pendant la resynchronisation ; Tk : `ttk.Checkbutton` + `BooleanVar`. Cocher « Sur le bureau » crée aussi le lanceur du menu s'il manque. Testé et validé par l'utilisateur (GTK).
+
 Question ouverte : mises à jour des dépendances dans le temps (paquets apt suivis par les mises à jour de Mint ; Compressonator 4.6.0 et OpenEXR 2.5 figés volontairement).
 
 ## 8. Reprendre dans une nouvelle conversation

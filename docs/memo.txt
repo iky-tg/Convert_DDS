@@ -70,8 +70,9 @@ Etape D - Le programme
 
 3. LANCEUR DANS LE MENU DES APPLICATIONS (avec icône)
 ----------------------------------------------------
-Le plus simple : onglet "Paramètres", boutons "Créer le lanceur" et
-"Supprimer le lanceur". Sinon, en ligne de commande :
+Le plus simple : onglet "Paramètres", cadre "Raccourcis du programme",
+cases "Dans le menu des applications" et "Sur le bureau" (cochée = le
+raccourci existe vraiment ; cocher le crée, décocher le supprime). Sinon, en ligne de commande :
 Installer (une seule fois, depuis le dossier où le script restera) :
       python3 convertisseur_dds.py --installer-lanceur
 Puis chercher "Convertisseur" dans le menu de Mint.

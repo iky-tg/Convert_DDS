@@ -34,7 +34,7 @@ Mipmaps are always generated. Naming: `texture.png` gives `texture.PNG.DDS` and 
 - Regeneration of a livery's `layout.json` (root folder containing `manifest.json`).
 - French or English interface depending on the system language (force with `--fr` or `--en`).
 - GTK 3 interface that follows the system theme, with native file choosers; fallback Tk interface (`--tk`).
-- **Settings** tab: checks dependencies, installs what is missing (password required), creates or removes the applications-menu launcher and the desktop shortcut.
+- **Settings** tab: checks dependencies, installs what is missing (password required), two checkboxes for the shortcuts (applications menu, desktop): they show whether each shortcut really exists; tick to create it, untick to remove it.
 - **About** tab: author, licence, link to this repository.
 - Launcher also from the command line: `python3 convertisseur_dds.py --installer-lanceur` (removal: `--retirer-lanceur`).
 

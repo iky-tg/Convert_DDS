@@ -193,18 +193,19 @@ ANGLAIS = {
         "Your password will be asked. The .deb files already in your "
         "Downloads folder are reused, otherwise they are downloaded.",
     "Lanceur dans le menu des applications": "Launcher in the applications menu",
-    "Créer le lanceur": "Create launcher",
-    "Supprimer le lanceur": "Remove launcher",
+    "Raccourcis du programme": "Program shortcuts",
+    "Dans le menu des applications": "In the applications menu",
+    "Dans le menu Démarrer": "In the Start menu",
+    "Sur le bureau": "On the desktop",
+    "Cocher crée le raccourci, décocher le supprime.": "Ticking creates the shortcut, unticking removes it.",
+    "\nDécoche puis recoche la case pour le mettre à jour.": "\nUntick then tick the box again to update it.",
     " (manquant)": " (missing)",
     "Aucun lanceur dans le menu.": "No launcher in the menu.",
     "✔  Lanceur présent dans le menu (chercher « Convertisseur »).":
         "✔  Launcher present in the menu (search for “Converter”).",
     "Attention : le lanceur pointe vers un autre emplacement :\n":
         "Warning: the launcher points to another location:\n",
-    "\nClique sur « Créer le lanceur » pour le mettre à jour.": "\nClick “Create launcher” to update it.",
     "ERREUR lanceur : ": "Launcher ERROR: ",
-    "Créer un raccourci sur le bureau": "Create a desktop shortcut",
-    "Supprimer le raccourci du bureau": "Remove the desktop shortcut",
     "Raccourci supprimé du bureau : ": "Desktop shortcut removed: ",
     "Aucun raccourci du programme sur le bureau.": "No shortcut of this program on the desktop.",
     "À propos": "About",
@@ -220,14 +221,11 @@ ANGLAIS = {
         "BC1, BC3 and BC7 compression engine: AMD Compressonator (MIT licence).",
     # Version Windows
     "Raccourci dans le menu Démarrer": "Shortcut in the Start menu",
-    "Créer le raccourci": "Create shortcut",
-    "Supprimer le raccourci": "Remove shortcut",
     "Aucun raccourci dans le menu Démarrer.": "No shortcut in the Start menu.",
     "✔  Raccourci présent dans le menu Démarrer (chercher « Convertisseur »).":
         "✔  Shortcut present in the Start menu (search for “Converter”).",
     "Attention : le raccourci pointe vers un autre emplacement :\n":
         "Warning: the shortcut points to another location:\n",
-    "\nClique sur « Créer le raccourci » pour le mettre à jour.": "\nClick “Create shortcut” to update it.",
     "Raccourci créé dans le menu Démarrer : ": "Shortcut created in the Start menu: ",
     "Ne déplace plus ce programme ensuite, sinon recrée le raccourci depuis son nouvel emplacement.":
         "Do not move this program afterwards, or create the shortcut again from its new location.",
@@ -1194,6 +1192,14 @@ def retirer_raccourci_bureau(log=print):
         log(_("Aucun raccourci du programme sur le bureau."))
 
 
+def raccourci_bureau_present():
+    # Vrai si le raccourci du programme existe vraiment sur le bureau
+    bureau = dossier_bureau()
+    if not bureau:
+        return False
+    return os.path.exists(os.path.join(bureau, os.path.basename(chemins_lanceur()[0])))
+
+
 def retirer_lanceur(log=print):
     for chemin in chemins_lanceur():
         if os.path.exists(chemin):
@@ -1742,15 +1748,15 @@ def lancer_fenetre_tk():
         "Ton mot de passe sera demandé. Les fichiers .deb déjà présents dans "
         "Téléchargements sont réutilisés, sinon ils sont téléchargés.")).pack(anchor="w", pady=(6, 0))
 
-    # Onglet Paramètres : lanceur
-    cadre_lanceur = ttk.LabelFrame(page_param, text=_("Raccourci dans le menu Démarrer") if WINDOWS
-                                   else _("Lanceur dans le menu des applications"),
-                                   padding=8)
+    # Onglet Paramètres : raccourcis (cases cochées = raccourci vraiment présent)
+    cadre_lanceur = ttk.LabelFrame(page_param, text=_("Raccourcis du programme"), padding=8)
     cadre_lanceur.pack(fill="x", pady=(10, 0))
+    cases_raccourcis = ttk.Frame(cadre_lanceur)
+    cases_raccourcis.pack(fill="x")
+    case_menu = tk.BooleanVar()
+    case_bureau = tk.BooleanVar()
     etat_lanceur = ttk.Label(cadre_lanceur, wraplength=680, justify="left")
-    etat_lanceur.pack(anchor="w")
-    boutons_lanceur = ttk.Frame(cadre_lanceur)
-    boutons_lanceur.pack(fill="x", pady=(6, 0))
+    etat_lanceur.pack(anchor="w", pady=(6, 0))
 
     def maj_parametres():
         for enfant in zone_etat.winfo_children():
@@ -1769,11 +1775,13 @@ def lancer_fenetre_tk():
                 if WINDOWS else _("✔  Lanceur présent dans le menu (chercher « Convertisseur »).")
         elif WINDOWS:
             texte = (_("Attention : le raccourci pointe vers un autre emplacement :\n") + cible
-                     + _("\nClique sur « Créer le raccourci » pour le mettre à jour."))
+                     + _("\nDécoche puis recoche la case pour le mettre à jour."))
         else:
             texte = (_("Attention : le lanceur pointe vers un autre emplacement :\n") + cible
-                     + _("\nClique sur « Créer le lanceur » pour le mettre à jour."))
+                     + _("\nDécoche puis recoche la case pour le mettre à jour."))
         etat_lanceur.config(text=texte)
+        case_menu.set(cible is not None)
+        case_bureau.set(raccourci_bureau_present())
 
     def lancer_installation():
         for b in (bouton_go, bouton_layout, bouton_installer):
@@ -1798,17 +1806,15 @@ def lancer_fenetre_tk():
     bouton_installer = ttk.Button(boutons_dep, text=_("Installer ce qui manque"),
                                   command=lambda: lancer_installation())
     bouton_installer.pack(side="left", padx=6)
-    ttk.Button(boutons_lanceur, text=_("Créer le raccourci") if WINDOWS else _("Créer le lanceur"),
-               command=lambda: action_lanceur(installer_lanceur)).pack(side="left")
-    ttk.Button(boutons_lanceur,
-               text=_("Supprimer le raccourci") if WINDOWS else _("Supprimer le lanceur"),
-               command=lambda: action_lanceur(retirer_lanceur)).pack(side="left", padx=6)
-    boutons_bureau = ttk.Frame(cadre_lanceur)
-    boutons_bureau.pack(fill="x", pady=(6, 0))
-    ttk.Button(boutons_bureau, text=_("Créer un raccourci sur le bureau"),
-               command=lambda: action_lanceur(installer_raccourci_bureau)).pack(side="left")
-    ttk.Button(boutons_bureau, text=_("Supprimer le raccourci du bureau"),
-               command=lambda: action_lanceur(retirer_raccourci_bureau)).pack(side="left", padx=6)
+    # Cocher crée le raccourci, décocher le supprime ; puis les cases reprennent l'état réel
+    ttk.Checkbutton(cases_raccourcis, variable=case_menu,
+                    text=_("Dans le menu Démarrer") if WINDOWS else _("Dans le menu des applications"),
+                    command=lambda: action_lanceur(installer_lanceur if case_menu.get()
+                                                   else retirer_lanceur)).pack(side="left")
+    ttk.Checkbutton(cases_raccourcis, variable=case_bureau, text=_("Sur le bureau"),
+                    command=lambda: action_lanceur(installer_raccourci_bureau if case_bureau.get()
+                                                   else retirer_raccourci_bureau)
+                    ).pack(side="left", padx=(20, 0))
 
     zone_log = ttk.Frame(cadre)
     zone_log.pack(fill="both", expand=True, pady=(8, 0))
@@ -2160,28 +2166,21 @@ def lancer_fenetre_gtk():
             boite_dep.pack_start(note, False, False, 0)
             page.pack_start(self.cadre(_("Dépendances"), boite_dep), False, False, 0)
 
-            # Lanceur du menu
+            # Raccourcis : cases cochées = raccourci vraiment présent
             boite_lanceur = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            cases = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=20)
+            self.synchro = False
+            self.case_menu = Gtk.CheckButton(label=_("Dans le menu des applications"))
+            self.case_bureau = Gtk.CheckButton(label=_("Sur le bureau"))
+            for case in (self.case_menu, self.case_bureau):
+                case.set_tooltip_text(_("Cocher crée le raccourci, décocher le supprime."))
+                case.connect("toggled", self.on_raccourci)
+                cases.pack_start(case, False, False, 0)
+            boite_lanceur.pack_start(cases, False, False, 0)
             self.etat_lanceur = Gtk.Label(xalign=0)
             self.etat_lanceur.set_line_wrap(True)
             boite_lanceur.pack_start(self.etat_lanceur, False, False, 0)
-            boutons2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-            creer = Gtk.Button(label=_("Créer le lanceur"))
-            creer.connect("clicked", self.creer_lanceur)
-            supprimer = Gtk.Button(label=_("Supprimer le lanceur"))
-            supprimer.connect("clicked", self.supprimer_lanceur)
-            boutons2.pack_start(creer, False, False, 0)
-            boutons2.pack_start(supprimer, False, False, 0)
-            boite_lanceur.pack_start(boutons2, False, False, 0)
-            boutons3 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-            bureau = Gtk.Button(label=_("Créer un raccourci sur le bureau"))
-            bureau.connect("clicked", self.creer_raccourci_bureau)
-            retirer_bureau = Gtk.Button(label=_("Supprimer le raccourci du bureau"))
-            retirer_bureau.connect("clicked", self.supprimer_raccourci_bureau)
-            boutons3.pack_start(bureau, False, False, 0)
-            boutons3.pack_start(retirer_bureau, False, False, 0)
-            boite_lanceur.pack_start(boutons3, False, False, 0)
-            page.pack_start(self.cadre(_("Lanceur dans le menu des applications"), boite_lanceur),
+            page.pack_start(self.cadre(_("Raccourcis du programme"), boite_lanceur),
                             False, False, 0)
             return page
 
@@ -2202,8 +2201,13 @@ def lancer_fenetre_gtk():
                 texte = _("✔  Lanceur présent dans le menu (chercher « Convertisseur »).")
             else:
                 texte = (_("Attention : le lanceur pointe vers un autre emplacement :\n") + cible
-                         + _("\nClique sur « Créer le lanceur » pour le mettre à jour."))
+                         + _("\nDécoche puis recoche la case pour le mettre à jour."))
             self.etat_lanceur.set_text(texte)
+            # Les cases suivent l'état réel (sans relancer on_raccourci)
+            self.synchro = True
+            self.case_menu.set_active(cible is not None)
+            self.case_bureau.set_active(raccourci_bureau_present())
+            self.synchro = False
             return False
 
         def lancer_installation(self, _bouton):
@@ -2218,29 +2222,17 @@ def lancer_fenetre_gtk():
 
             threading.Thread(target=tache, daemon=True).start()
 
-        def creer_lanceur(self, _bouton):
+        def on_raccourci(self, case):
+            # Cocher crée le raccourci, décocher le supprime
+            if self.synchro:
+                return
+            if case is self.case_menu:
+                fonction = installer_lanceur if case.get_active() else retirer_lanceur
+            else:
+                fonction = (installer_raccourci_bureau if case.get_active()
+                            else retirer_raccourci_bureau)
             try:
-                installer_lanceur(self.ecrire_journal)
-            except Exception as e:
-                self.ecrire_journal(_("ERREUR lanceur : ") + str(e))
-            self.maj_parametres()
-
-        def supprimer_raccourci_bureau(self, _bouton):
-            try:
-                retirer_raccourci_bureau(self.ecrire_journal)
-            except Exception as e:
-                self.ecrire_journal(_("ERREUR lanceur : ") + str(e))
-
-        def creer_raccourci_bureau(self, _bouton):
-            try:
-                installer_raccourci_bureau(self.ecrire_journal)
-            except Exception as e:
-                self.ecrire_journal(_("ERREUR lanceur : ") + str(e))
-            self.maj_parametres()
-
-        def supprimer_lanceur(self, _bouton):
-            try:
-                retirer_lanceur(self.ecrire_journal)
+                fonction(self.ecrire_journal)
             except Exception as e:
                 self.ecrire_journal(_("ERREUR lanceur : ") + str(e))
             self.maj_parametres()
